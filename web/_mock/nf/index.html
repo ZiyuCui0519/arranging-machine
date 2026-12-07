@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>24 new flowers · effect image</title>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
+<style>html,body{margin:0;background:#0a0a0c}#out{display:block;max-width:100%;margin:0 auto}</style></head>
+<body><canvas id="out"></canvas>
+<script type="module">
+import * as THREE from "three";
+import { buildSpecimen, setFlowerForms } from "./flower3d.js";
+const forms = (await (await fetch("/data/flower_forms.json")).json()).forms;
+const NEW = await (await fetch("./new_species.json?" + Date.now())).json();
+for (const [slug, , , form] of NEW) forms["flower-" + slug] = form;
+setFlowerForms(forms);
+const only = new URLSearchParams(location.search).get("only");
+const list = only ? NEW.filter((x) => only.split(",").includes(x[0])) : NEW;
+const CW = 400, CH = 360, COLS = 6, ROWS = Math.ceil(list.length / COLS);
+const ren = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+ren.setPixelRatio(1); ren.setSize(CW, CH, false); ren.toneMapping = THREE.ACESFilmicToneMapping; ren.toneMappingExposure = 1.0;
+ren.shadowMap.enabled = true; ren.shadowMap.type = THREE.VSMShadowMap;
+const scene = new THREE.Scene(); scene.background = new THREE.Color("#0b0b0d");
+{ const c = document.createElement("canvas"); c.width = 1024; c.height = 512; const g = c.getContext("2d"); g.fillStyle = "#121214"; g.fillRect(0, 0, 1024, 512);
+  const blob = (x, y, rx, ry, col, a) => { const R = Math.max(rx, ry), gr = g.createRadialGradient(x, y, 0, x, y, R); gr.addColorStop(0, col); gr.addColorStop(1, "rgba(0,0,0,0)");
+    g.save(); g.globalAlpha = a; g.translate(x, y); g.scale(rx / R, ry / R); g.translate(-x, -y); g.fillStyle = gr; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill(); g.restore(); };
+  blob(512, 40, 700, 140, "#fffaf4", 1); for (let i = 0; i < 6; i++) blob(85 + i * 171, 250, 30, 160, "#f6f3ef", 0.85);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.mapping = THREE.EquirectangularReflectionMapping;
+  scene.environment = new THREE.PMREMGenerator(ren).fromEquirectangular(t).texture; }
+scene.add(new THREE.HemisphereLight("#f8f2ed", "#3d3b3b", 1.1));
+const key = new THREE.DirectionalLight("#fff2e4", 1.8); key.position.set(-0.3, 1.2, 1.0); scene.add(key);
+const fill = new THREE.DirectionalLight("#e7e7e8", 0.35); fill.position.set(0.8, 0.3, -0.4); scene.add(fill);
+const out = document.getElementById("out"); out.width = CW * COLS; out.height = CH * ROWS; const ctx = out.getContext("2d");
+ctx.fillStyle = "#0b0b0d"; ctx.fillRect(0, 0, out.width, out.height);
+const cam = new THREE.PerspectiveCamera(28, CW / CH, 0.001, 10);
+list.forEach(([slug, name, cls, form, cols], k) => {
+  const g = buildSpecimen({ colour: cols[0], colour_2: cols[1], centre_colour: cols[2], petals: form.petals || 6, open: 1 }, "flower-" + slug);
+  scene.add(g); g.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(g), c = box.getCenter(new THREE.Vector3()), r = box.getSize(new THREE.Vector3()).length() / 2;
+  const dir = new THREE.Vector3(0.25, 0.25, 1).normalize();
+  cam.position.copy(c).addScaledVector(dir, r / Math.sin(THREE.MathUtils.degToRad(14)) * 0.78); cam.lookAt(c);
+  ren.render(scene, cam); scene.remove(g);
+  const x = (k % COLS) * CW, y = Math.floor(k / COLS) * CH;
+  ctx.drawImage(ren.domElement, x, y);
+  ctx.fillStyle = "#eceae6"; ctx.font = "italic 21px Georgia, serif"; ctx.fillText(name, x + 16, y + 32);
+  ctx.fillStyle = "#8b8a86"; ctx.font = "13px system-ui"; ctx.fillText(`Oxford 102 · class ${cls} · ${form.form}`, x + 16, y + 52);
+});
+window.done = 1;
+</script></body></html>

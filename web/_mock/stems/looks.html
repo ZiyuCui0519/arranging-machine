@@ -1,0 +1,95 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Stems · A / B / C</title>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
+<style>body{margin:0;background:#050506;color:#ddd;font:14px Georgia}</style></head>
+<body><p id="msg">rendering…</p>
+<script type="module">
+import * as THREE from "three";
+import { plinthMesh, setFlowerForms } from "../../flower3d.js";
+import { CLASSICS } from "../../vasegeo.js";
+import { buildReal, relayout, loadLeaves, setLook, stemSample } from "./realstems.js?v=8";
+const W = 760, H = 640;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1); renderer.setSize(W, H);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.VSMShadowMap;
+document.body.appendChild(renderer.domElement);
+function haloTexture(w, h) {
+  const Wc = Math.round(w / 3), Hc = Math.round(h / 3), c = document.createElement("canvas"); c.width = Wc; c.height = Hc;
+  const g = c.getContext("2d"), cx = Wc * 0.52, cy = Hc * 0.34, R = Hc * 0.46, I = 0.7;
+  g.fillStyle = "#050506"; g.fillRect(0, 0, Wc, Hc);
+  const gr = g.createRadialGradient(cx, cy, 0, cx, cy, R);
+  for (let k = 0; k <= 24; k++) { const x = k / 24, a = Math.exp(-x * x * 4.2) * (1 - x) ** 0.5 * I;
+    gr.addColorStop(x, `rgb(${Math.round(5 + 34 * a)},${Math.round(5 + 25 * a)},${Math.round(6 + 15 * a)})`); }
+  g.save(); g.translate(cx, cy); g.scale(1, 1.25); g.translate(-cx, -cy); g.fillStyle = gr; g.fillRect(-Wc, -Hc, 3 * Wc, 3 * Hc); g.restore();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const scene = new THREE.Scene(); scene.background = haloTexture(W, H);
+const pmrem = new THREE.PMREMGenerator(renderer);
+{ const c = document.createElement("canvas"); c.width = 1024; c.height = 512; const g = c.getContext("2d");
+  g.fillStyle = "#121214"; g.fillRect(0, 0, 1024, 512);
+  const blob = (x, y, rx, ry, col, a) => { const R = Math.max(rx, ry), gr = g.createRadialGradient(x, y, 0, x, y, R); gr.addColorStop(0, col); gr.addColorStop(1, "rgba(0,0,0,0)");
+    g.save(); g.globalAlpha = a; g.translate(x, y); g.scale(rx / R, ry / R); g.translate(-x, -y); g.fillStyle = gr; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill(); g.restore(); };
+  blob(512, 40, 700, 140, "#fffaf4", 1); for (let i = 0; i < 6; i++) blob(85 + i * 171, 250, 30, 160, "#f6f3ef", 0.85);
+  const et = new THREE.CanvasTexture(c); et.colorSpace = THREE.SRGBColorSpace; scene.environment = pmrem.fromEquirectangular(et).texture; }
+scene.add(new THREE.HemisphereLight("#f8f2ed", "#3d3b3b", 1.1));
+const key = new THREE.DirectionalLight("#fff2e4", 1.6); key.position.set(-0.25, 1.6, 0.95); key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048); key.shadow.radius = 14; key.shadow.blurSamples = 25; key.shadow.bias = -0.0006;
+Object.assign(key.shadow.camera, { left: -0.6, right: 0.6, top: 0.6, bottom: -0.6, near: 0.1, far: 5 }); scene.add(key);
+const fill = new THREE.DirectionalLight("#e7e7e8", 0.2); fill.position.set(0.8, 0.3, -0.2); scene.add(fill);
+const camera = new THREE.PerspectiveCamera(30, W / H, 0.01, 20);
+camera.position.set(0.5, 0.42, 0.58); camera.lookAt(0, 0.3, 0);
+const world = new THREE.Group(); world.rotation.x = -Math.PI / 2; scene.add(world);
+
+function onVase(arr, v) {
+  const next = structuredClone(arr); next.vase = v;
+  const [rm, h] = v.profile[v.profile.length - 1];
+  const room = Math.max(0.004, rm * 0.6);
+  const cx = next.stems.reduce((a, s) => a + s.base[0], 0) / next.stems.length, cy = next.stems.reduce((a, s) => a + s.base[1], 0) / next.stems.length;
+  const maxR = Math.max(1e-4, ...next.stems.map((s) => Math.hypot(s.base[0] - cx, s.base[1] - cy))), k = Math.min(1, room / maxR);
+  let slope = 0; next.stems.forEach((s) => { const d = s.tip.map((t, i) => t - s.base[i]); slope = Math.max(slope, Math.hypot(d[0], d[1]) / Math.max(0.02, d[2])); });
+  const sink = Math.min(0.03, Math.max(0.004, (rm - room * 0.9) / Math.max(slope, 0.2)));
+  next.stems.forEach((s) => { const d = s.tip.map((t, i) => t - s.base[i]); const nb = [(s.base[0] - cx) * k, (s.base[1] - cy) * k, h - sink];
+    s.base = nb; s.tip = nb.map((x, i) => x + d[i]); });
+  return next;
+}
+const rng = (() => { let a = 7; return () => { a = (a * 16807) % 2147483647; return a / 2147483647; }; })();
+(async () => {
+  const cat = (await (await fetch("/api/catalogue")).json()).items;
+  setFlowerForms((await (await fetch("/data/flower_forms.json")).json()).forms);
+  const plinths = (await (await fetch("/data/plinths.json")).json()).plinths;
+  await loadLeaves("./leaves/");
+  let arr = await (await fetch("./arr.json")).json();
+  arr = onVase(arr, CLASSICS.find((v) => v.id === "clear-jar"));
+  const pl = plinthMesh(plinths.find((p) => p.id === "gallery")); world.add(pl);
+  const C = relayout(arr, rng);
+  const out = document.createElement("canvas"); out.width = W * 3; out.height = H * 2; const og = out.getContext("2d");
+  let obj = null;
+  const shot = async (look, cam, col, row, first) => {
+    setLook(look);
+    if (obj) world.remove(obj);
+    obj = buildReal(C, { leaves: true, under: true }); world.add(obj);
+    camera.position.set(...cam[0]); camera.lookAt(...cam[1]);
+    await new Promise((res) => setTimeout(res, first ? 3000 : 400));
+    renderer.render(scene, camera); renderer.render(scene, camera);
+    og.drawImage(renderer.domElement, col * W, row * H);
+  };
+  const mid = [[0.36, 0.38, 0.42], [0, 0.31, 0]];
+  const stems = ["S1", "S2", "S3"], leaves = [0.8, 0.58, 0.4];
+  // row 1: a piece of stem, very close, on its own
+  scene.background = new THREE.Color("#0a0a0b");
+  world.visible = false;
+  for (let i = 0; i < 3; i++) {
+    setLook({ stem: stems[i], leaf: 0.5 });
+    const piece = stemSample(); const holder = new THREE.Group(); holder.rotation.x = -Math.PI / 2; holder.position.set(0, 0.6, 0); holder.add(piece); scene.add(holder);
+    camera.position.set(0.0, 0.615, 0.1); camera.lookAt(0, 0.6, 0.006);
+    await new Promise((res) => setTimeout(res, 300));
+    renderer.render(scene, camera); og.drawImage(renderer.domElement, i * W, 0); scene.remove(holder);
+  }
+  world.visible = true; scene.background = haloTexture(W, H);
+  // row 2: leaf brightness, medium shot
+  for (let i = 0; i < 3; i++) await shot({ stem: "S1", leaf: leaves[i] }, mid, i, 1, i === 0);
+  window.__out = out; document.getElementById("msg").textContent = "done";
+  const b = await new Promise((r) => out.toBlob(r, "image/jpeg", 0.93));
+  window.__up = await fetch("/api/thumb?id=arrangement-preview-glass-jugs", { method: "POST", body: b }).then((r) => r.status);
+})().catch((e) => { document.getElementById("msg").textContent = "ERR " + e.message + e.stack; });
+</script></body></html>

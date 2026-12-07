@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Greenery card · A / B</title>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
+<style>html,body{margin:0;background:#0a0a0c}canvas{display:block;margin:10px auto;max-width:100%}</style></head>
+<body><canvas id="A"></canvas><canvas id="B"></canvas>
+<script type="module">
+import * as THREE from "three";
+const NAME = "Silver-dollar eucalyptus", MEANING = "Protection; healing · modern florists";
+const PHOTO = "https://upload.wikimedia.org/wikipedia/commons/thumb/9/98/Eucalyptus_cinerea_leaves.jpg/960px-Eucalyptus_cinerea_leaves.jpg";
+const CREDIT = "Photograph · Geoff Derrin / Wikimedia Commons · CC BY-SA 4.0";
+
+// ---------- A: a 3D branch of round, silvery leaves in opposite pairs ----------
+function eucalyptus() {
+  const g = new THREE.Group();
+  const stemM = new THREE.MeshStandardMaterial({ color: "#7c6a5a", roughness: 0.7 });
+  const leafM = new THREE.MeshPhysicalMaterial({ color: "#93ada5", roughness: 0.55, sheen: 0.6, sheenColor: new THREE.Color("#e4ece9"), sheenRoughness: 0.6, side: THREE.DoubleSide });
+  const curve = new THREE.CatmullRomCurve3([[0, -0.13, 0], [0.01, -0.05, 0.006], [-0.006, 0.03, 0], [0.012, 0.12, -0.008]].map((p) => new THREE.Vector3(...p)));
+  g.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 40, 0.0018, 8), stemM));
+  // a round leaf: a shallow dish, slightly heart-shaped where it meets the stem
+  const leafGeo = (r) => {
+    const pts = []; for (let i = 0; i <= 14; i++) { const t = i / 14; pts.push(new THREE.Vector2(r * t, 0.18 * r * t * t)); }
+    const geo = new THREE.LatheGeometry(pts, 40); geo.rotateX(Math.PI / 2); return geo;
+  };
+  const n = 8;
+  for (let i = 0; i < n; i++) {
+    const t = 0.05 + 0.9 * (i / (n - 1)), p = curve.getPoint(t), tan = curve.getTangent(t);
+    const r = 0.0165 * (1.1 - 0.5 * t);
+    const turn = i % 2 ? 0.9 : -0.6;                                   // each pair turned a different way round the stem
+    for (const s of [1, -1]) {
+      const leaf = new THREE.Mesh(leafGeo(r), leafM);
+      const side = new THREE.Vector3().crossVectors(tan, new THREE.Vector3(Math.sin(turn), 0, Math.cos(turn))).normalize().multiplyScalar(s);
+      leaf.position.copy(p).addScaledVector(side, r * 1.02);
+      const normal = new THREE.Vector3(Math.sin(turn) * 0.9, 0.35, Math.cos(turn)).addScaledVector(side, 0.55).normalize();
+      leaf.lookAt(leaf.position.clone().add(normal));
+      g.add(leaf);
+    }
+  }
+  return g;
+}
+function renderA(w, h) {
+  const ren = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: true });
+  ren.setPixelRatio(1); ren.setSize(w, h, false); ren.toneMapping = THREE.ACESFilmicToneMapping; ren.setClearColor(0, 0);
+  const scene = new THREE.Scene();
+  const c = document.createElement("canvas"); c.width = 1024; c.height = 512; const g2 = c.getContext("2d"); g2.fillStyle = "#121214"; g2.fillRect(0, 0, 1024, 512);
+  const gr = g2.createRadialGradient(512, 40, 0, 512, 40, 500); gr.addColorStop(0, "#fffaf4"); gr.addColorStop(1, "rgba(0,0,0,0)"); g2.fillStyle = gr; g2.fillRect(0, 0, 1024, 512);
+  const et = new THREE.CanvasTexture(c); et.colorSpace = THREE.SRGBColorSpace; et.mapping = THREE.EquirectangularReflectionMapping;
+  scene.environment = new THREE.PMREMGenerator(ren).fromEquirectangular(et).texture;
+  scene.add(new THREE.HemisphereLight("#f8f2ed", "#3d3b3b", 1.1));
+  const key = new THREE.DirectionalLight("#fff2e4", 1.8); key.position.set(-0.3, 1.2, 1.0); scene.add(key);
+  const b = eucalyptus(); b.rotation.z = -0.65; scene.add(b);
+  const cam = new THREE.PerspectiveCamera(26, w / h, 0.01, 10); cam.position.set(0.05, 0.02, 0.6); cam.lookAt(0, -0.005, 0);
+  ren.render(scene, cam); return ren.domElement;
+}
+// ---------- B: the photo, white background cut away, graded like the flower cards (80% saturation, warmed) ----------
+async function photoB(w, h) {
+  const img = new Image(); img.crossOrigin = "anonymous"; img.src = PHOTO; await img.decode();
+  const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d");
+  const s = Math.min(w / img.width, h / img.height) * 1.12, dw = img.width * s, dh = img.height * s;
+  g.filter = "saturate(0.8) sepia(0.06)"; g.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh); g.filter = "none";
+  const d = g.getImageData(0, 0, w, h), p = d.data;
+  // cut out the pale paper and its soft shadows: flood-fill from the edges through low-saturation light pixels
+  const isBg = (k) => { const r = p[k * 4], gg = p[k * 4 + 1], bb = p[k * 4 + 2], mn = Math.min(r, gg, bb), mx = Math.max(r, gg, bb); return mx - mn < 30 && mn > 78; };
+  const seen = new Uint8Array(w * h), st = [];
+  for (let x = 0; x < w; x++) { st.push(x, (h - 1) * w + x); } for (let y = 0; y < h; y++) { st.push(y * w, y * w + w - 1); }
+  while (st.length) { const k = st.pop(); if (seen[k] || !isBg(k)) continue; seen[k] = 1; const x = k % w, y = (k / w) | 0;
+    if (x > 0) st.push(k - 1); if (x < w - 1) st.push(k + 1); if (y > 0) st.push(k - w); if (y < h - 1) st.push(k + w); }
+  for (let k = 0; k < w * h; k++) {                                     // soft 1-pixel edge
+    let n = seen[k] * 4; const x = k % w, y = (k / w) | 0;
+    if (x > 0) n += seen[k - 1]; if (x < w - 1) n += seen[k + 1]; if (y > 0) n += seen[k - w]; if (y < h - 1) n += seen[k + w];
+    p[k * 4 + 3] = 255 * (1 - n / 8);
+  }
+  g.putImageData(d, 0, 0); return c;
+}
+// ---------- the card, drawn like the Arrange page's reference card ----------
+function card(cv, title, sub, picture, label) {
+  const W = 560, H = 664, k = 2; cv.width = W; cv.height = H; const g = cv.getContext("2d");
+  g.fillStyle = "#0a0a0c"; g.fillRect(0, 0, W, H);
+  g.fillStyle = "#e9d3a8"; g.font = "600 19px system-ui"; g.fillText(title, 40, 44);
+  g.fillStyle = "#8b8a86"; g.font = "15px system-ui"; g.fillText(sub, 40, 68);
+  const x = 40, y = 96, cw = W - 80, ch = H - 136;
+  g.fillStyle = "rgba(22,24,27,.92)"; rr(g, x, y, cw, ch, 20); g.fill(); g.strokeStyle = "rgba(255,255,255,.08)"; g.lineWidth = 1; g.stroke();
+  const ix = x + 20, iy = y + 20, iw = cw - 40, ih = iw * 3 / 4;
+  g.fillStyle = "#18150f"; rr(g, ix, iy, iw, ih, 18); g.fill(); g.strokeStyle = "rgba(201,170,118,.35)"; g.lineWidth = 2; g.stroke();
+  g.save(); rr(g, ix, iy, iw, ih, 18); g.clip(); g.drawImage(picture, ix + 24, iy + 24, iw - 48, ih - 48); g.restore();
+  g.fillStyle = "#eceae6"; g.font = "italic 600 30px Georgia, serif"; g.fillText(NAME, ix, iy + ih + 52);
+  g.fillStyle = "#d8bf8f"; g.font = "italic 22px Georgia, serif"; g.fillText(MEANING, ix, iy + ih + 88);
+  g.fillStyle = "#8b8a86"; g.font = "14px system-ui"; wrap(g, label.toUpperCase(), ix, iy + ih + 130, iw, 20);
+}
+function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+function wrap(g, t, x, y, w, lh) { const words = t.split(" "); let line = ""; for (const wd of words) { const tt = line ? line + " " + wd : wd; if (g.measureText(tt).width > w) { g.fillText(line, x, y); y += lh; line = wd; } else line = tt; } g.fillText(line, x, y); }
+
+card(document.getElementById("A"), "A · 3D render card", "no download needed · same model as on the stage", renderA(860, 640), "3D model · The Arranging Machine");
+card(document.getElementById("B"), "B · Photo card", "real photograph from Wikimedia Commons, cut out and graded", await photoB(860, 640), CREDIT);
+window.done = 1;
+</script></body></html>

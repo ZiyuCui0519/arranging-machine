@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Arranging Machine</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="steps.css">
+  <script type="importmap">
+    { "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    } }
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">The Arranging Machine</div>
+    <nav>
+      <button class="tab active" data-view="arrange">Arrange</button>
+      <button class="tab" data-view="datasets">Datasets</button>
+      <button class="tab" data-view="archive">Archive</button>
+      <a class="tab" href="vases.html">Vases</a>
+    </nav>
+  </header>
+
+  <!-- ARRANGE: full-screen 3D stage with floating panels -->
+  <section id="view-arrange" class="view active">
+    <div id="stage"></div>
+
+    <!-- selection ring shown around the flower being arranged by hand -->
+    <div id="select-ring" class="select-ring">
+      <span id="ring-label" class="ring-label">MOVE</span>
+      <div class="stem-tools">
+        <button id="stem-smaller" class="pill small" title="Smaller">−</button>
+        <button id="stem-bigger" class="pill small" title="Bigger">+</button>
+        <button id="stem-remove" class="pill small" title="Remove (Delete key)">Discard</button>
+      </div>
+    </div>
+
+    <div class="changers">
+      <button id="change-vase" class="change-vase">CHANGE VASE <span id="vase-name"></span></button>
+      <button id="change-plinth" class="change-vase">CHANGE PLINTH <span id="plinth-name"></span></button>
+    </div>
+
+    <!-- picker for vases and plinths -->
+    <div id="vase-picker" class="picker hidden">
+      <p id="picker-sub" class="picker-sub">BEGIN WITH A VESSEL</p>
+      <h2 id="picker-title" class="picker-title">Choose a vase</h2>
+      <div id="vase-cards" class="vase-cards"></div>
+      <p id="picker-hint" class="hint">The vase sets where the stems stand and how high the arrangement rises</p>
+      <button id="picker-close" class="pill">Close</button>
+    </div>
+
+    <form id="arrange-form" class="prompt glass">
+      <input id="prompt" type="text" placeholder="Who is this arrangement for?" value="a farewell to a friend" autocomplete="off">
+      <div class="seg">
+        <button type="button" class="style-btn active" data-style="western">Bouquet</button>
+        <button type="button" class="style-btn" data-style="ikebana">Ikebana</button>
+      </div>
+      <button type="submit" class="pill gold">Arrange</button>
+    </form>
+    <p id="arrange-error" class="error"></p>
+
+    <aside id="palette" class="panel glass">
+      <p class="panel-title">Flowers</p>
+      <p class="panel-sub">FROM THE LANGUAGE OF FLOWERS</p>
+      <div class="hand-tools">
+        <button id="add-flower" class="pill gold small">+ Add flower</button>
+        <button id="clear-all" class="pill small">Clear</button>
+      </div>
+      <div id="chosen"></div>
+      <div id="petal-colours" class="petal-colours"></div>
+      <div class="green-block">
+        <p class="panel-title">Greenery</p>
+        <p class="panel-sub">LEAVES · FERNS · GRASSES</p>
+        <div class="hand-tools"><button id="add-greenery" class="pill gold small">+ Add greenery</button></div>
+        <div id="chosen-green"></div>
+      </div>
+    </aside>
+
+    <aside id="reference" class="card glass empty">
+      <img id="ref-img" alt="">
+      <p id="ref-name" class="ref-name"></p>
+      <p id="ref-meaning" class="ref-meaning"></p>
+      <p id="ref-label" class="ref-label">Photograph · Oxford 102 Flowers</p>
+    </aside>
+
+    <div id="surface-bar" class="surface-bar glass">
+      <span class="surface-label">SURFACE</span>
+      <div id="surface-balls" class="surface-balls"></div>
+      <span id="surface-name" class="surface-name"></span>
+    </div>
+
+    <!-- sliders for the flower selected by hand -->
+    <aside id="stem-panel" class="stem-panel glass">
+      <p class="panel-sub">SELECTED STEM</p>
+      <p id="stem-name" class="stem-name"></p>
+      <label class="slider"><span>Bloom</span>
+        <input id="bloom" type="range" min="0" max="100" step="1" value="100">
+        <span class="ends"><i>Bud</i><i>Open</i></span></label>
+      <label class="slider"><span>Bend</span>
+        <input id="bend" type="range" min="-100" max="100" step="1" value="0">
+        <span class="ends"><i>Inward</i><i>Straight</i><i>Outward</i></span></label>
+    </aside>
+
+    <div class="controls">
+      <div class="row">
+        <button id="undo" class="pill">Undo</button>
+        <button id="redo" class="pill">Redo</button>
+        <button id="finish" class="pill gold">Finished</button>
+      </div>
+      <p class="hint">Drag: orbit · Scroll down: closer / up: farther</p>
+      <button id="reset-view" class="pill wide">Reset view</button>
+    </div>
+
+    <p id="status" class="status"></p>
+
+    <!-- two steps: ① flowers in the glass vase, ② choose a vase -->
+    <div class="steps"><button data-s="1" class="on"><i>1</i> Flowers</button><span class="steps-line"></span><button data-s="2"><i>2</i> Vase</button></div>
+    <button id="next-step" class="next-step" disabled>Next step: Vase <span>→</span></button>
+    <button id="back-step" class="back-step">← Back to flowers</button>
+  </section>
+
+  <!-- DATASETS -->
+  <section id="view-datasets" class="view">
+    <div class="datasets">
+      <input id="search" type="search" placeholder="Search: rose, white, grief, farewell..." autocomplete="off">
+      <div id="filters" class="chips">
+        <button class="chip active" data-type="all">All</button>
+        <button class="chip" data-type="flower">Flowers · 3D</button>
+        <button class="chip" data-type="greenery">Greenery</button>
+        <button class="chip" data-type="photo">Photographs</button>
+        <button class="chip" data-type="text">Texts</button>
+        <button class="chip" data-type="arrangement">Arrangements</button>
+      </div>
+      <p id="count" class="hint"></p>
+      <p class="sources-line">Image sources: flower photographs from the <a href="https://www.robots.ox.ac.uk/~vgg/data/flowers/102/" target="_blank" rel="noopener">Oxford 102 Category Flower Dataset</a> (Nilsback &amp; Zisserman) ·
+        greenery photographs from Wikimedia Commons, credited on each card ·
+        leaves on the stems from herbarium scans by <a href="https://commons.wikimedia.org/wiki/User:Dmitry_Makeev" target="_blank" rel="noopener">Dmitry Makeev</a>, CC BY-SA 4.0, Wikimedia Commons</p>
+      <div class="data-grid">
+        <div id="results" class="cards"></div>
+        <aside id="detail" class="detail"><p class="hint">Select an item</p></aside>
+      </div>
+    </div>
+  </section>
+
+  <!-- ARCHIVE: every arrangement finished on the website -->
+  <section id="view-archive" class="view">
+    <div class="archive">
+      <header class="arc-head">
+        <p class="panel-sub">THE ARRANGING MACHINE · ARCHIVE</p>
+        <h1 class="arc-title">Everything you have arranged</h1>
+        <div id="arc-stats" class="arc-stats"></div>
+        <div id="arc-top" class="arc-top"></div>
+      </header>
+      <div id="arc-list" class="arc-list"></div>
+    </div>
+  </section>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

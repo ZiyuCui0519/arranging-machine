@@ -1,0 +1,560 @@
+{
+  "vases": [
+    {
+      "id": "glass-jar",
+      "name": "Clear Glass Jar",
+      "material": "Clear / hand-blown glass",
+      "finish": "glass",
+      "colour": "#eef4f2",
+      "roughness": 0.04,
+      "profile": [
+        [
+          0,
+          0
+        ],
+        [
+          0.045,
+          0
+        ],
+        [
+          0.05,
+          0.01
+        ],
+        [
+          0.068,
+          0.07
+        ],
+        [
+          0.07,
+          0.11
+        ],
+        [
+          0.058,
+          0.17
+        ],
+        [
+          0.036,
+          0.205
+        ],
+        [
+          0.032,
+          0.225
+        ],
+        [
+          0.04,
+          0.24
+        ]
+      ],
+      "water": 0.12
+    },
+    {
+      "id": "celadon",
+      "name": "Celadon Vase",
+      "material": "Pale celadon / porcelain",
+      "finish": "glossy",
+      "colour": "#a9c6c0",
+      "roughness": 0.18,
+      "profile": [
+        [
+          0,
+          0
+        ],
+        [
+          0.04,
+          0
+        ],
+        [
+          0.05,
+          0.01
+        ],
+        [
+          0.075,
+          0.06
+        ],
+        [
+          0.078,
+          0.09
+        ],
+        [
+          0.06,
+          0.15
+        ],
+        [
+          0.03,
+          0.2
+        ],
+        [
+          0.026,
+          0.23
+        ],
+        [
+          0.035,
+          0.26
+        ],
+        [
+          0.046,
+          0.27
+        ]
+      ],
+      "rim_wave": {
+        "count": 5,
+        "amount": 0.18
+      },
+      "texture": "crackle"
+    },
+    {
+      "id": "oxblood",
+      "name": "Oxblood Bottle",
+      "material": "Deep red / gloss glaze",
+      "finish": "glossy",
+      "colour": "#5e1418",
+      "roughness": 0.12,
+      "profile": [
+        [
+          0,
+          0
+        ],
+        [
+          0.035,
+          0
+        ],
+        [
+          0.045,
+          0.01
+        ],
+        [
+          0.06,
+          0.08
+        ],
+        [
+          0.062,
+          0.16
+        ],
+        [
+          0.045,
+          0.24
+        ],
+        [
+          0.025,
+          0.29
+        ],
+        [
+          0.024,
+          0.31
+        ],
+        [
+          0.04,
+          0.33
+        ]
+      ],
+      "rim_wave": {
+        "count": 6,
+        "amount": 0.28
+      },
+      "texture": "glaze"
+    },
+    {
+      "id": "amphora",
+      "name": "Ivory Amphora",
+      "material": "Aged ivory / stoneware",
+      "finish": "matte",
+      "colour": "#d9cdb5",
+      "roughness": 0.9,
+      "profile": [
+        [
+          0,
+          0
+        ],
+        [
+          0.035,
+          0
+        ],
+        [
+          0.045,
+          0.015
+        ],
+        [
+          0.072,
+          0.08
+        ],
+        [
+          0.075,
+          0.12
+        ],
+        [
+          0.06,
+          0.18
+        ],
+        [
+          0.04,
+          0.21
+        ],
+        [
+          0.038,
+          0.24
+        ],
+        [
+          0.048,
+          0.25
+        ]
+      ],
+      "handles": true,
+      "texture": "speckle"
+    },
+    {
+      "id": "bud",
+      "name": "Smoke Bud Vase",
+      "material": "Smoky grey / thin glass",
+      "finish": "glass",
+      "colour": "#9aa6a8",
+      "roughness": 0.05,
+      "tint": true,
+      "profile": [
+        [
+          0,
+          0
+        ],
+        [
+          0.03,
+          0
+        ],
+        [
+          0.034,
+          0.008
+        ],
+        [
+          0.036,
+          0.04
+        ],
+        [
+          0.028,
+          0.1
+        ],
+        [
+          0.014,
+          0.18
+        ],
+        [
+          0.013,
+          0.21
+        ],
+        [
+          0.018,
+          0.22
+        ]
+      ],
+      "water": 0.05
+    },
+    {
+      "id": "fluted",
+      "name": "Fluted Column",
+      "material": "White / ribbed porcelain",
+      "finish": "glossy",
+      "colour": "#efede8",
+      "roughness": 0.25,
+      "profile": [
+        [
+          0,
+          0
+        ],
+        [
+          0.05,
+          0
+        ],
+        [
+          0.055,
+          0.01
+        ],
+        [
+          0.055,
+          0.25
+        ],
+        [
+          0.06,
+          0.27
+        ],
+        [
+          0.062,
+          0.28
+        ]
+      ],
+      "ribs": {
+        "count": 24,
+        "amount": 0.05
+      },
+      "texture": "glaze"
+    },
+    {
+      "id": "moon",
+      "name": "Moon Jar",
+      "material": "Milk white / porcelain",
+      "finish": "glossy",
+      "colour": "#efe9dc",
+      "roughness": 0.3,
+      "profile": [
+        [
+          0,
+          0
+        ],
+        [
+          0.05,
+          0
+        ],
+        [
+          0.065,
+          0.015
+        ],
+        [
+          0.1,
+          0.07
+        ],
+        [
+          0.11,
+          0.12
+        ],
+        [
+          0.1,
+          0.17
+        ],
+        [
+          0.07,
+          0.21
+        ],
+        [
+          0.045,
+          0.225
+        ],
+        [
+          0.044,
+          0.24
+        ],
+        [
+          0.05,
+          0.245
+        ]
+      ],
+      "texture": "glaze"
+    },
+    {
+      "id": "amber",
+      "name": "Amber Bottle",
+      "material": "Amber / recycled glass",
+      "finish": "glass",
+      "colour": "#d39a4a",
+      "roughness": 0.05,
+      "tint": true,
+      "profile": [
+        [
+          0,
+          0
+        ],
+        [
+          0.05,
+          0
+        ],
+        [
+          0.058,
+          0.01
+        ],
+        [
+          0.075,
+          0.05
+        ],
+        [
+          0.072,
+          0.09
+        ],
+        [
+          0.045,
+          0.13
+        ],
+        [
+          0.018,
+          0.16
+        ],
+        [
+          0.016,
+          0.28
+        ],
+        [
+          0.022,
+          0.29
+        ]
+      ],
+      "water": 0.08
+    },
+    {
+      "id": "faceted",
+      "name": "Faceted Terracotta",
+      "material": "Burnt orange / matte clay",
+      "finish": "matte",
+      "colour": "#b8613f",
+      "roughness": 0.85,
+      "profile": [
+        [
+          0,
+          0
+        ],
+        [
+          0.05,
+          0
+        ],
+        [
+          0.055,
+          0.01
+        ],
+        [
+          0.07,
+          0.12
+        ],
+        [
+          0.065,
+          0.2
+        ],
+        [
+          0.05,
+          0.24
+        ],
+        [
+          0.052,
+          0.26
+        ]
+      ],
+      "segments": 8,
+      "texture": "speckle"
+    },
+    {
+      "id": "ginger",
+      "name": "Cobalt Ginger Jar",
+      "material": "Cobalt blue / gloss glaze",
+      "finish": "glossy",
+      "colour": "#1f3f8f",
+      "roughness": 0.15,
+      "profile": [
+        [
+          0,
+          0
+        ],
+        [
+          0.055,
+          0
+        ],
+        [
+          0.065,
+          0.015
+        ],
+        [
+          0.09,
+          0.09
+        ],
+        [
+          0.092,
+          0.13
+        ],
+        [
+          0.08,
+          0.18
+        ],
+        [
+          0.055,
+          0.205
+        ],
+        [
+          0.05,
+          0.215
+        ],
+        [
+          0.05,
+          0.23
+        ]
+      ],
+      "texture": "glaze"
+    },
+    {
+      "id": "compote",
+      "name": "Stone Compote",
+      "material": "Grey / footed stone bowl",
+      "finish": "matte",
+      "colour": "#8e8a82",
+      "roughness": 0.95,
+      "profile": [
+        [
+          0,
+          0
+        ],
+        [
+          0.06,
+          0
+        ],
+        [
+          0.062,
+          0.008
+        ],
+        [
+          0.03,
+          0.02
+        ],
+        [
+          0.018,
+          0.05
+        ],
+        [
+          0.018,
+          0.09
+        ],
+        [
+          0.05,
+          0.1
+        ],
+        [
+          0.11,
+          0.12
+        ],
+        [
+          0.13,
+          0.14
+        ],
+        [
+          0.132,
+          0.145
+        ]
+      ],
+      "low": true,
+      "texture": "stone",
+      "floor": 0.105
+    },
+    {
+      "id": "suiban",
+      "name": "Ink Basin",
+      "material": "Black / ikebana basin",
+      "finish": "matte",
+      "colour": "#1d1c1b",
+      "roughness": 0.4,
+      "profile": [
+        [
+          0,
+          0
+        ],
+        [
+          0.13,
+          0
+        ],
+        [
+          0.15,
+          0.01
+        ],
+        [
+          0.16,
+          0.05
+        ],
+        [
+          0.162,
+          0.06
+        ]
+      ],
+      "water": 0.045,
+      "shallow": true,
+      "texture": "speckle"
+    }
+  ]
+}

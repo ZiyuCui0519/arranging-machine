@@ -1,0 +1,13 @@
+{
+  "_note": "Scanned CC0 materials from ambientCG offered for each plinth. 'tint' multiplies the texture colour, 'repeat' sets tiling. Downloaded on first use into data/textures/<id>/.",
+  "plinths": {
+    "gallery":   {"candidates": ["Plaster001", "Plaster002", "Plaster003", "Plaster004", "Plaster006", "Plaster007", "PaintedPlaster016", "PaintedPlaster017"]},
+    "marble":    {"candidates": ["Marble006", "Marble012", "Marble014", "Marble016", "Marble020", "Marble021", "Onyx011", "Onyx013", "Onyx015"]},
+    "lacquer":   {"candidates": ["Wood049", "Wood051", "Wood058", "Wood066", "Wood067", "Wood092", "Wood094", "Wood095", "Wood096"], "tint": "#6b4a3c"},
+    "oak-stool": {"candidates": ["Wood049", "Wood051", "Wood058", "Wood066", "Wood067", "Wood092", "Wood094", "Wood095", "Wood096"]},
+    "concrete":  {"candidates": ["Concrete019", "Concrete023", "Concrete024", "Concrete030", "Concrete031", "Concrete032", "Concrete034", "Concrete035", "Concrete036", "Concrete040"]},
+    "travertine":{"candidates": ["Travertine009", "Terrazzo001", "Terrazzo004", "Terrazzo005", "Terrazzo011", "Terrazzo013", "Terrazzo018"]},
+    "stones":    {"candidates": ["Rock020", "Rock029", "Rock030", "Rock035", "Rock050", "Rock051", "Rock058", "Rock060"]},
+    "mirror":    {"candidates": ["Metal032", "Metal041A", "Metal046A", "Metal048A", "Metal049A", "Metal053C", "Metal055A", "Metal063", "Metal064"]}
+  }
+}

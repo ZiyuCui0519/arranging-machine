@@ -1,0 +1,14 @@
+{
+  "name": "D · 3000K · 偏暗 (gallery spotlight, weak halo)",
+  "chosen": "2026-12-05",
+  "units": "cm in the test scene (website uses metres: divide positions by 100)",
+  "renderer": { "toneMapping": "ACESFilmic", "exposure": 0.8, "envMap": "RoomEnvironment", "envMapIntensity": 0.25 },
+  "background": "radial-gradient(ellipse 34% 42% at 52% 34%, #261e16 0%, #0d0b09 50%, #040404 100%)",
+  "lights": [
+    { "type": "SpotLight", "color": "#ffd3a0", "intensity": 9, "angle": 0.2, "penumbra": 0.9, "decay": 0,
+      "position": [20, 300, 120], "target": [0, 35, 0], "castShadow": true },
+    { "type": "DirectionalLight", "color": "#ffd3a0", "intensity": 0.15, "position": [30, 60, 220] },
+    { "type": "HemisphereLight", "sky": "#ffd3a0", "ground": "#000000", "intensity": 0.07 }
+  ],
+  "pedestal": { "shape": "box 38 x 80 x 38", "color": "#d8d3cb", "roughness": 0.9 }
+}

@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Glass vase · warm / halo comparison</title>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
+<style>html,body{margin:0;background:#0a0a0c;color:#ddd;font:14px system-ui}#out{display:block;margin:0 auto;max-width:100%}</style></head>
+<body><canvas id="out"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { buildArrangement, setFlowerForms } from './flower3d.js';
+const W = 760, H = 1000;
+const LOOKS = [
+  { n: 'Halo · as chosen', d: '4500K · soft, medium size', key: '#fff2e4', fill: '#e7e7e8', sky: '#f8f2ed', gnd: '#3d3b3b', halo: 230, i: 1 },
+  { n: 'Halo · fainter', d: 'same size · about 70% as bright', key: '#fff2e4', fill: '#e7e7e8', sky: '#f8f2ed', gnd: '#3d3b3b', halo: 230, i: .7 },
+  { n: 'Halo · faintest', d: 'same size · about 45% as bright', key: '#fff2e4', fill: '#e7e7e8', sky: '#f8f2ed', gnd: '#3d3b3b', halo: 230, i: .45 },
+];
+
+const ren = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+ren.setPixelRatio(1); ren.setSize(W, H, false); ren.toneMapping = THREE.ACESFilmicToneMapping; ren.toneMappingExposure = 1.0;
+ren.shadowMap.enabled = true; ren.shadowMap.type = THREE.VSMShadowMap; ren.setClearColor('#0a0a0c');
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#0a0a0c');
+// neutral white studio environment: big soft overhead box + two side strips (no warm tint)
+{ const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const g = c.getContext('2d'); g.fillStyle = '#121214'; g.fillRect(0, 0, 1024, 512);
+  const blob = (x, y, rx, ry, col, a) => { const R = Math.max(rx, ry), gr = g.createRadialGradient(x, y, 0, x, y, R); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.save(); g.globalAlpha = a; g.translate(x, y); g.scale(rx / R, ry / R); g.translate(-x, -y); g.fillStyle = gr; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill(); g.restore(); };
+  blob(512, 40, 700, 140, '#ffffff', 1); for (let i = 0; i < 6; i++) blob(85 + i * 171, 250, 30, 160, '#f4f6f8', .85);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.mapping = THREE.EquirectangularReflectionMapping;
+  scene.environment = new THREE.PMREMGenerator(ren).fromEquirectangular(t).texture; }
+scene.add(new THREE.HemisphereLight('#f6f6f8', '#3a3d44', 1.1));
+const key = new THREE.DirectionalLight('#fffaf6', 1.6);          // soft key from front-left above: left face lit, right face in shade
+key.position.set(-25, 160, 95); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.radius = 14; key.shadow.blurSamples = 25;
+Object.assign(key.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 400 }); key.shadow.bias = -.0006; scene.add(key);
+const fill = new THREE.DirectionalLight('#dfe6f0', .2); fill.position.set(80, 30, -20); scene.add(fill);
+// plinth: white cube
+const pl = new THREE.Mesh(new THREE.BoxGeometry(40, 40, 40), new THREE.MeshStandardMaterial({ color: '#f1ece8', roughness: .95 }));
+pl.position.y = -20; pl.receiveShadow = true; scene.add(pl);
+// vase: round belly, narrow neck, wide flared mouth (no handles)
+const prof = new THREE.SplineCurve([[4.3, 0], [5.7, 1.4], [6.5, 4.8], [6.1, 8.6], [4.8, 12], [4.6, 14], [5.6, 16.6], [6.7, 18]].map(([r, y]) => new THREE.Vector2(r, y))).getSpacedPoints(90);
+const t = .32, baseT = 1, top = prof[prof.length - 1], VH = top.y;
+const pts = [new THREE.Vector2(.01, 0), ...prof];
+for (let i = 1; i <= 6; i++) { const a = Math.PI * i / 6; pts.push(new THREE.Vector2(top.x - t / 2 + Math.cos(a) * t / 2, VH + Math.sin(a) * t * .5)); }
+for (let i = prof.length - 1; i >= 0; i--) { const p = prof[i]; if (p.y < baseT) break; pts.push(new THREE.Vector2(Math.max(.2, p.x - t), p.y)); }
+pts.push(new THREE.Vector2(.01, baseT));
+const geo = new THREE.LatheGeometry(pts, 160);
+const glass = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: .22, transmission: 1, thickness: .7, ior: 1.5, metalness: 0,
+  attenuationColor: new THREE.Color('#eef2f4'), attenuationDistance: 18, clearcoat: 1, clearcoatRoughness: .08, envMapIntensity: 1.6 });
+const vase = new THREE.Mesh(geo, glass); vase.castShadow = true; scene.add(vase);
+const rim = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  uniforms: { col: { value: new THREE.Color('#f2f5f8') } },
+  vertexShader: 'varying vec3 n; varying vec3 v; void main(){ vec4 mv = modelViewMatrix*vec4(position,1.); n = normalize(normalMatrix*normal); v = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }',
+  fragmentShader: 'uniform vec3 col; varying vec3 n; varying vec3 v; void main(){ float f = pow(1.-abs(dot(normalize(n),normalize(v))), 2.); gl_FragColor = vec4(col*(f*.7 + .06), 1.); }' });
+scene.add(new THREE.Mesh(geo, rim));
+
+// ---- flowers: the same bouquet as Arrange, gathered into this vase's mouth ----
+const ff = await (await fetch('/data/flower_forms.json')).json(); setFlowerForms(ff.forms);
+const vlist = (await (await fetch('/data/vases.json')).json()).vases;
+const ref = vlist.find((v) => !v.shallow);
+const arr = await (await fetch('/api/arrange', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ text: 'a farewell to a friend', style: 'western', vase: ref.id, plinth: 'gallery', surface: null }) })).json();
+const rm = top.x / 100, mh = VH / 100;
+const cx = arr.stems.reduce((a, s) => a + s.base[0], 0) / arr.stems.length, cy = arr.stems.reduce((a, s) => a + s.base[1], 0) / arr.stems.length;
+const maxR = Math.max(1e-4, ...arr.stems.map((s) => Math.hypot(s.base[0] - cx, s.base[1] - cy))), k = Math.min(1, rm * .55 / maxR);
+arr.stems.forEach((s) => { const d = s.tip.map((t, i) => t - s.base[i]); const nb = [(s.base[0] - cx) * k, (s.base[1] - cy) * k, mh - .025]; s.base = nb; s.tip = nb.map((x, i) => x + d[i]); });
+const bq = buildArrangement(arr, {}); bq.update(1e6);
+bq.group.remove(bq.group.children[0]);                 // drop the server's vase; ours is the glass one
+bq.group.scale.setScalar(100); scene.add(bq.group);
+let topY = 0; bq.group.updateMatrixWorld(true); new THREE.Box3().setFromObject(bq.group).max.y > 0 && (topY = new THREE.Box3().setFromObject(bq.group).max.y);
+
+const cam = new THREE.PerspectiveCamera(30, W / H, 1, 3000);
+const F = Math.max(topY, 40); cam.position.set(F * 1.25, F * 1.2, F * 1.85); cam.lookAt(0, F * .44, 0); console.log('topY', topY);
+const haloTex = (R, I = 1) => { const c = document.createElement('canvas'); c.width = 380; c.height = 500; const g = c.getContext('2d');
+  g.fillStyle = '#050506'; g.fillRect(0, 0, 380, 500);
+  const gr = g.createRadialGradient(198, 170, 0, 198, 170, R); for (let k = 0; k <= 24; k++) { const x = k / 24, a = Math.exp(-x * x * 4.2) * (1 - x) ** .5;   // gaussian-like falloff: no hard core, no edge
+    gr.addColorStop(x, `rgba(${Math.round(5 + 34 * a * I)},${Math.round(5 + 25 * a * I)},${Math.round(6 + 15 * a * I)},1)`); }
+  g.save(); g.translate(198, 170); g.scale(1, 1.25); g.translate(-198, -170); g.fillStyle = gr; g.fillRect(-200, -200, 800, 900); g.restore();
+  const id = g.getImageData(0, 0, 380, 500); for (let i = 0; i < id.data.length; i += 4) { const n = (Math.random() - .5) * 2; id.data[i] += n; id.data[i + 1] += n; id.data[i + 2] += n; } g.putImageData(id, 0, 0);   // dither: no banding
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
+const out = document.getElementById('out'); out.width = W * LOOKS.length; out.height = H; const ctx = out.getContext('2d');
+LOOKS.forEach((L, i) => {
+  scene.background = L.halo ? haloTex(L.halo, L.i) : new THREE.Color('#0a0a0c');
+  key.color.set(L.key); fill.color.set(L.fill);
+  scene.children.filter((o) => o.isHemisphereLight).forEach((h) => { h.color.set(L.sky); h.groundColor.set(L.gnd); });
+  ren.render(scene, cam); ctx.drawImage(ren.domElement, i * W, 0);
+  ctx.fillStyle = '#eceae6'; ctx.font = '500 26px Georgia, serif'; ctx.fillText(L.n, i * W + 24, 44);
+  ctx.fillStyle = '#8b8a86'; ctx.font = '16px system-ui'; ctx.fillText(L.d, i * W + 24, 70);
+});
+window.done = 1;
+</script></body></html>

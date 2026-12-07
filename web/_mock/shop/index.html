@@ -1,0 +1,136 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Flower shop · effect image</title>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
+<style>body{margin:0;background:#111;color:#ddd;font:14px Georgia}</style></head>
+<body><p id="msg">rendering…</p>
+<script type="module">
+import * as THREE from "three";
+import { RectAreaLightUniformsLib } from "three/addons/lights/RectAreaLightUniformsLib.js";
+import { buildArrangement, setFlowerForms } from "../../flower3d.js";
+import { CLASSICS } from "../../vasegeo.js";
+RectAreaLightUniformsLib.init();
+const W = 1800, H = 1200;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1); renderer.setSize(W, H);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color("#d8d3cb");
+// soft studio environment (same idea as the website)
+const pmrem = new THREE.PMREMGenerator(renderer);
+{ const c = document.createElement("canvas"); c.width = 1024; c.height = 512; const g = c.getContext("2d");
+  g.fillStyle = "#3a3734"; g.fillRect(0, 0, 1024, 512);
+  const gr = g.createRadialGradient(512, 60, 0, 512, 60, 600); gr.addColorStop(0, "#fff6ec"); gr.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = gr; g.fillRect(0, 0, 1024, 512);
+  const et = new THREE.CanvasTexture(c); et.colorSpace = THREE.SRGBColorSpace; scene.environment = pmrem.fromEquirectangular(et).texture; }
+
+// ---------- materials ----------
+const white = new THREE.MeshStandardMaterial({ color: "#f3f1ec", roughness: 0.82 });
+const whiteTable = new THREE.MeshStandardMaterial({ color: "#f7f6f2", roughness: 0.6 });
+function floorTex() {
+  const c = document.createElement("canvas"); c.width = c.height = 1024; const g = c.getContext("2d");
+  g.fillStyle = "#c9c3ba"; g.fillRect(0, 0, 1024, 1024);
+  for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? "90,85,78" : "240,236,228"},${Math.random() * 0.06})`;
+    const r = 1 + Math.random() * 6; g.beginPath(); g.arc(Math.random() * 1024, Math.random() * 1024, r, 0, 7); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), new THREE.MeshStandardMaterial({ map: floorTex(), roughness: 0.9 }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+
+// ---------- one wall of white cubby shelves ----------
+const CELL = 0.46, DEPTH = 0.36, T = 0.025, ROWS = 5, BASE = 0.1;
+function shelfWall(cols) {
+  const g = new THREE.Group(), w = cols * CELL, h = ROWS * CELL + BASE;
+  const box = (sx, sy, sz, x, y, z, m = white) => { const b = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; g.add(b); };
+  box(w + T, 3.2, 0.04, w / 2, 1.6, -0.02);                                    // white wall behind, up to the ceiling
+  box(w + T, 3.2 - h, DEPTH, w / 2, h + (3.2 - h) / 2, DEPTH / 2);               // bulkhead above the shelves
+  box(w + T, BASE, DEPTH, w / 2, BASE / 2, DEPTH / 2);                          // plinth
+  for (let r = 0; r <= ROWS; r++) box(w + T, T, DEPTH, w / 2, BASE + r * CELL, DEPTH / 2);
+  for (let c = 0; c <= cols; c++) box(T, ROWS * CELL, DEPTH, c * CELL, BASE + ROWS * CELL / 2, DEPTH / 2);
+  // a hidden warm LED strip under every shelf
+  for (let r = 1; r <= ROWS; r++) {
+    const y = BASE + r * CELL - T / 2 - 0.004;
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(w - 0.02, 0.006, 0.012), new THREE.MeshBasicMaterial({ color: "#fff1dc" }));
+    strip.position.set(w / 2, y, DEPTH - 0.03); g.add(strip);
+    const L = new THREE.RectAreaLight("#ffe7c9", 2.2, w - 0.05, 0.05); L.position.set(w / 2, y - 0.002, DEPTH - 0.06); L.lookAt(w / 2, 0, DEPTH - 0.06); g.add(L);
+  }
+  return { group: g, cells: (c, r) => new THREE.Vector3((c + 0.5) * CELL, BASE + r * CELL + T / 2, DEPTH * 0.5) };
+}
+
+// ---------- small bouquets for the cubbies ----------
+const rnd = (() => { let a = 20261206; return () => { a = (a * 16807) % 2147483647; return a / 2147483647; }; })();
+const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
+function smallBouquet(flowers, greens, vase) {
+  const h = vase.profile[vase.profile.length - 1][1];
+  const base = [0, 0, h - 0.01], stems = [];
+  const fl = [pick(flowers), pick(flowers)], n = 3 + Math.floor(rnd() * 2), az0 = rnd() * 360;
+  for (let i = 0; i < n; i++) {
+    const f = fl[i % 2], tilt = (i === 0 ? 3 : 12 + rnd() * 22) * Math.PI / 180, az = (az0 + i * 360 / n) * Math.PI / 180, L = (i === 0 ? 0.16 : 0.11 + rnd() * 0.04);
+    stems.push({ flower: f.id, name: f.name, params: f.params, scale: 0.85 + rnd() * 0.2, base, bend: 0.02,
+      tip: [Math.sin(tilt) * Math.cos(az) * L, Math.sin(tilt) * Math.sin(az) * L, base[2] + Math.cos(tilt) * L] });
+  }
+  const g = pick(greens);
+  for (let i = 0; i < 2; i++) { const tilt = (45 + rnd() * 15) * Math.PI / 180, az = (az0 + 60 + i * 180) * Math.PI / 180, L = 0.07;
+    stems.push({ flower: g.id, name: g.name, kind: "greenery", params: g.params, scale: 0.8, spin: rnd() * 6, base,
+      tip: [Math.sin(tilt) * Math.cos(az) * L, Math.sin(tilt) * Math.sin(az) * L, base[2] + Math.cos(tilt) * L] }); }
+  return { vase, stems };
+}
+function onVase(arr, v) {                    // centre bouquet into the clear glass vase (as on the website)
+  const next = structuredClone(arr); next.vase = v; const [rm, h] = v.profile[v.profile.length - 1];
+  next.stems.forEach((s) => { const d = s.tip.map((t, i) => t - s.base[i]); const nb = [0, 0, h - 0.012]; s.base = nb; s.tip = nb.map((x, i) => x + d[i]); });
+  return next;
+}
+
+(async () => {
+  const cat = (await (await fetch("/api/catalogue")).json()).items;
+  setFlowerForms((await (await fetch("/data/flower_forms.json")).json()).forms);
+  const flowers = cat.filter((i) => i.type === "flower"), greens = cat.filter((i) => i.type === "greenery" && !/monstera|palm|wheat|pampas|bear/.test(i.id));
+  const vases = CLASSICS.filter((v) => !v.shallow && v.id !== "moon-jar");
+  const growers = [];
+  // walls: back (5 columns) and two sides (4 columns) opening outwards like the sketch
+  const BW = 6 * CELL, SC = 5, SL = SC * CELL, X0 = BW / 2, Z0 = -1.5;
+  const back = shelfWall(6); back.group.position.set(-X0, 0, Z0); scene.add(back.group);
+  const sideL = shelfWall(SC), sideR = shelfWall(SC), open = 22 * Math.PI / 180;
+  // left wall runs from the front back to the corner, right wall from the corner to the front; both face into the room
+  sideL.group.position.set(-X0 - Math.sin(open) * SL, 0, Z0 + Math.cos(open) * SL); sideL.group.rotation.y = Math.PI / 2 - open; scene.add(sideL.group);
+  sideR.group.position.set(X0, 0, Z0); sideR.group.rotation.y = -(Math.PI / 2 - open); scene.add(sideR.group);
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), white); ceil.rotation.x = Math.PI / 2; ceil.position.y = 3.2; scene.add(ceil);
+  const fill = (wall, cols, mirror) => {
+    for (let c = 0; c < cols; c++) for (let r = 0; r < ROWS; r++) {
+      if (rnd() < 0.18) continue;                                     // a few empty cubbies
+      const v = pick(vases), arr = smallBouquet(flowers, greens, v);
+      const A = buildArrangement(arr); growers.push(A);
+      const holder = new THREE.Group(), sc = 0.82;          // the arrangement group is Z-up turned to Y-up: turn and scale a holder instead
+      holder.add(A.group); holder.scale.setScalar(sc); holder.rotation.y = rnd() * 6.28;
+      holder.position.copy(wall.cells(c, r));
+      A.group.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+      wall.group.add(holder);
+    }
+  };
+  fill(back, 6); fill(sideL, SC); fill(sideR, SC);
+  // the white table in the middle, with the website's bouquet
+  const table = new THREE.Group();
+  const top = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.05, 0.7), whiteTable); top.position.y = 0.875; table.add(top);
+  for (const [x, z] of [[-0.56, -0.31], [0.56, -0.31], [-0.56, 0.31], [0.56, 0.31]]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.85, 0.05), whiteTable); leg.position.set(x, 0.425, z); table.add(leg); }
+  const shelf = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.03, 0.62), whiteTable); shelf.position.y = 0.2; table.add(shelf);
+  table.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });
+  table.position.set(0, 0, -0.1); scene.add(table);
+  const arr = onVase(await (await fetch("./arr.json")).json(), CLASSICS.find((v) => v.id === "clear-jar"));
+  const C = buildArrangement(arr); growers.push(C); C.group.position.set(0, 0.9, -0.1); scene.add(C.group);
+  growers.forEach((g) => g.update(100));
+  // light: soft ~4500K key from front-left above, a warm spot on the bouquet, fill
+  scene.add(new THREE.HemisphereLight("#f8f2ed", "#4a4642", 0.9));
+  const key = new THREE.DirectionalLight("#fff2e4", 1.3); key.position.set(-1.5, 3.2, 2.4); key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048); key.shadow.radius = 10; key.shadow.blurSamples = 20; key.shadow.bias = -0.0005;
+  Object.assign(key.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 0.1, far: 10 }); scene.add(key);
+  const spot = new THREE.SpotLight("#ffe9d0", 9, 4, 0.42, 0.7, 1.5); spot.position.set(0.3, 2.8, 0.4); spot.target.position.set(0, 1.1, -0.1);
+  spot.castShadow = true; spot.shadow.mapSize.set(1024, 1024); scene.add(spot, spot.target);
+  const camera = new THREE.PerspectiveCamera(48, W / H, 0.05, 30);
+  camera.position.set(0, 1.5, 3.0); camera.lookAt(0, 1.2, -0.6);
+  await new Promise((r) => setTimeout(r, 5000));              // leaf and greenery photographs
+  renderer.render(scene, camera); renderer.render(scene, camera);
+  document.getElementById("msg").textContent = "done";
+  const b = await new Promise((r) => renderer.domElement.toBlob(r, "image/jpeg", 0.92));
+  window.__up = await fetch("/api/thumb?id=arrangement-preview-glass-jugs", { method: "POST", body: b }).then((r) => r.status);
+})().catch((e) => { document.getElementById("msg").textContent = "ERR " + e.message + " " + e.stack; });
+</script></body></html>

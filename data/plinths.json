@@ -1,0 +1,395 @@
+{
+  "_note": "Each plinth is a list of parts (box / cylinder / sphere). Z is up, metres, and the top surface must sit at z = 0 where the vase stands.",
+  "plinths": [
+    {
+      "id": "gallery",
+      "name": "Gallery Cube",
+      "material": "White / painted wood",
+      "parts": [
+        {
+          "type": "box",
+          "size": [
+            0.36,
+            0.36,
+            0.36
+          ],
+          "position": [
+            0,
+            0,
+            -0.18
+          ],
+          "colour": "#e9e6e1",
+          "finish": "matte",
+          "roughness": 0.85,
+          "texture": "plaster"
+        }
+      ]
+    },
+    {
+      "id": "marble",
+      "name": "Marble Pedestal",
+      "material": "Carrara / polished marble",
+      "parts": [
+        {
+          "type": "cylinder",
+          "radius": 0.15,
+          "height": 0.025,
+          "position": [
+            0,
+            0,
+            -0.0125
+          ],
+          "colour": "#e4e1dc",
+          "finish": "glossy",
+          "roughness": 0.25,
+          "texture": "marble"
+        },
+        {
+          "type": "cylinder",
+          "radius": 0.115,
+          "height": 0.44,
+          "position": [
+            0,
+            0,
+            -0.245
+          ],
+          "colour": "#dedbd5",
+          "finish": "glossy",
+          "roughness": 0.25,
+          "texture": "marble"
+        },
+        {
+          "type": "cylinder",
+          "radius": 0.16,
+          "height": 0.035,
+          "position": [
+            0,
+            0,
+            -0.4825
+          ],
+          "colour": "#e4e1dc",
+          "finish": "glossy",
+          "roughness": 0.25,
+          "texture": "marble"
+        }
+      ]
+    },
+    {
+      "id": "lacquer",
+      "name": "Lacquer Stand",
+      "material": "Dark rosewood / lacquer",
+      "parts": [
+        {
+          "type": "box",
+          "size": [
+            0.34,
+            0.34,
+            0.03
+          ],
+          "position": [
+            0,
+            0,
+            -0.015
+          ],
+          "colour": "#2a1712",
+          "finish": "glossy",
+          "roughness": 0.25,
+          "texture": "wood"
+        },
+        {
+          "type": "box",
+          "size": [
+            0.3,
+            0.3,
+            0.035
+          ],
+          "position": [
+            0,
+            0,
+            -0.0475
+          ],
+          "colour": "#24130f",
+          "finish": "glossy",
+          "roughness": 0.3,
+          "texture": "wood"
+        },
+        {
+          "type": "box",
+          "size": [
+            0.026,
+            0.026,
+            0.14
+          ],
+          "position": [
+            0.14,
+            0.14,
+            -0.1
+          ],
+          "colour": "#24130f",
+          "finish": "glossy",
+          "roughness": 0.3,
+          "texture": "wood"
+        },
+        {
+          "type": "box",
+          "size": [
+            0.026,
+            0.026,
+            0.14
+          ],
+          "position": [
+            -0.14,
+            0.14,
+            -0.1
+          ],
+          "colour": "#24130f",
+          "finish": "glossy",
+          "roughness": 0.3,
+          "texture": "wood"
+        },
+        {
+          "type": "box",
+          "size": [
+            0.026,
+            0.026,
+            0.14
+          ],
+          "position": [
+            0.14,
+            -0.14,
+            -0.1
+          ],
+          "colour": "#24130f",
+          "finish": "glossy",
+          "roughness": 0.3,
+          "texture": "wood"
+        },
+        {
+          "type": "box",
+          "size": [
+            0.026,
+            0.026,
+            0.14
+          ],
+          "position": [
+            -0.14,
+            -0.14,
+            -0.1
+          ],
+          "colour": "#24130f",
+          "finish": "glossy",
+          "roughness": 0.3,
+          "texture": "wood"
+        }
+      ]
+    },
+    {
+      "id": "oak-stool",
+      "name": "Oak Stool",
+      "material": "Pale oak / oiled",
+      "parts": [
+        {
+          "type": "cylinder",
+          "radius": 0.17,
+          "height": 0.035,
+          "position": [
+            0,
+            0,
+            -0.0175
+          ],
+          "colour": "#b98d5f",
+          "finish": "matte",
+          "roughness": 0.7,
+          "texture": "wood"
+        },
+        {
+          "type": "cylinder",
+          "radius": 0.013,
+          "height": 0.4,
+          "position": [
+            0.12,
+            0,
+            -0.235
+          ],
+          "colour": "#a87c50",
+          "finish": "matte",
+          "roughness": 0.7,
+          "texture": "wood",
+          "repeat": [
+            1,
+            4
+          ]
+        },
+        {
+          "type": "cylinder",
+          "radius": 0.013,
+          "height": 0.4,
+          "position": [
+            -0.06,
+            0.104,
+            -0.235
+          ],
+          "colour": "#a87c50",
+          "finish": "matte",
+          "roughness": 0.7,
+          "texture": "wood",
+          "repeat": [
+            1,
+            4
+          ]
+        },
+        {
+          "type": "cylinder",
+          "radius": 0.013,
+          "height": 0.4,
+          "position": [
+            -0.06,
+            -0.104,
+            -0.235
+          ],
+          "colour": "#a87c50",
+          "finish": "matte",
+          "roughness": 0.7,
+          "texture": "wood",
+          "repeat": [
+            1,
+            4
+          ]
+        }
+      ]
+    },
+    {
+      "id": "concrete",
+      "name": "Concrete Block",
+      "material": "Raw grey / cast concrete",
+      "parts": [
+        {
+          "type": "box",
+          "size": [
+            0.42,
+            0.3,
+            0.3
+          ],
+          "position": [
+            0,
+            0,
+            -0.15
+          ],
+          "colour": "#8a8984",
+          "finish": "matte",
+          "roughness": 0.95,
+          "texture": "concrete"
+        }
+      ]
+    },
+    {
+      "id": "travertine",
+      "name": "Travertine Slab",
+      "material": "Warm beige / honed stone",
+      "parts": [
+        {
+          "type": "box",
+          "size": [
+            0.7,
+            0.48,
+            0.08
+          ],
+          "position": [
+            0,
+            0,
+            -0.04
+          ],
+          "colour": "#cbb99d",
+          "finish": "matte",
+          "roughness": 0.8,
+          "texture": "travertine"
+        }
+      ]
+    },
+    {
+      "id": "stones",
+      "name": "Stone Stack",
+      "material": "River stones / balanced",
+      "parts": [
+        {
+          "type": "sphere",
+          "radius": 0.18,
+          "scale": [
+            1,
+            0.9,
+            0.28
+          ],
+          "position": [
+            0,
+            0,
+            -0.05
+          ],
+          "colour": "#6f6c66",
+          "finish": "matte",
+          "roughness": 0.8,
+          "texture": "stone"
+        },
+        {
+          "type": "sphere",
+          "radius": 0.22,
+          "scale": [
+            1,
+            0.85,
+            0.3
+          ],
+          "position": [
+            0.01,
+            0,
+            -0.165
+          ],
+          "colour": "#5d5a55",
+          "finish": "matte",
+          "roughness": 0.8,
+          "texture": "stone"
+        },
+        {
+          "type": "sphere",
+          "radius": 0.26,
+          "scale": [
+            1,
+            0.9,
+            0.3
+          ],
+          "position": [
+            -0.01,
+            0,
+            -0.3
+          ],
+          "colour": "#7b776f",
+          "finish": "matte",
+          "roughness": 0.8,
+          "texture": "stone"
+        }
+      ]
+    },
+    {
+      "id": "mirror",
+      "name": "Mirror Cube",
+      "material": "Polished steel / reflective",
+      "parts": [
+        {
+          "type": "box",
+          "size": [
+            0.36,
+            0.36,
+            0.36
+          ],
+          "position": [
+            0,
+            0,
+            -0.18
+          ],
+          "colour": "#d9d9d9",
+          "finish": "metal",
+          "roughness": 0.06,
+          "texture": "brushed"
+        }
+      ]
+    }
+  ]
+}

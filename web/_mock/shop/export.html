@@ -1,0 +1,310 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Flower shop · export shelf contents</title>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
+<style>body{margin:0;background:#111;color:#ddd;font:14px Georgia}</style></head>
+<body><p id="msg">rendering…</p>
+<script type="module">
+import * as THREE from "three";
+import { RectAreaLightUniformsLib } from "three/addons/lights/RectAreaLightUniformsLib.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { BokehPass } from "three/addons/postprocessing/BokehPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { buildArrangement, setFlowerForms } from "../../flower3d.js";
+import { CLASSICS } from "../../vasegeo.js";
+import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
+const EXP = [];
+RectAreaLightUniformsLib.init();
+const P = new URLSearchParams(location.search);
+const W = 1600, H = 1100;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1); renderer.setSize(W, H);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.98;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color("#f4f3f0");
+const pmrem = new THREE.PMREMGenerator(renderer);
+{ const c = document.createElement("canvas"); c.width = 1024; c.height = 512; const g = c.getContext("2d");
+  g.fillStyle = "#7d7871"; g.fillRect(0, 0, 1024, 512);
+  const gr = g.createRadialGradient(512, 40, 0, 512, 40, 640); gr.addColorStop(0, "#fff4e8"); gr.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = gr; g.fillRect(0, 0, 1024, 512);
+  const et = new THREE.CanvasTexture(c); et.colorSpace = THREE.SRGBColorSpace; scene.environment = pmrem.fromEquirectangular(et).texture; }
+
+// ---------------- textures ----------------
+const rnd = (() => { let a = 7071; return () => { a = (a * 16807) % 2147483647; return a / 2147483647; }; })();
+const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
+function canvasTex(w, h, draw, rep = [1, 1], srgb = true) {
+  const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d"), w, h);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...rep); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+const noise = (g, w, h, n, cols, rmax) => { for (let i = 0; i < n; i++) { g.fillStyle = `rgba(${pick(cols)},${Math.random() * 0.07})`; const r = 0.5 + Math.random() * rmax; g.beginPath(); g.arc(Math.random() * w, Math.random() * h, r, 0, 7); g.fill(); } };
+// warm limewash plaster
+const plasterMap = canvasTex(1024, 1024, (g, w, h) => { g.fillStyle = "#f6f5f2"; g.fillRect(0, 0, w, h); noise(g, w, h, 3500, ["185,180,172", "255,255,255"], 18); }, [1, 1]);
+const plasterBump = canvasTex(512, 512, (g, w, h) => { g.fillStyle = "#808080"; g.fillRect(0, 0, w, h); noise(g, w, h, 9000, ["0,0,0", "255,255,255"], 5); }, [4, 4], false);
+const plaster = new THREE.MeshStandardMaterial({ map: plasterMap, bumpMap: plasterBump, bumpScale: 0.9, roughness: 0.95 });
+const nicheInner = new THREE.MeshStandardMaterial({ map: plasterMap, bumpMap: plasterBump, bumpScale: 0.6, roughness: 0.9 });
+// small white tiles with grey grout (the niches)
+const tileMap = canvasTex(512, 512, (g, w, h) => { g.fillStyle = "#f6f5f1"; g.fillRect(0, 0, w, h); g.strokeStyle = "#b9b4ac"; g.lineWidth = 3;
+  for (let i = 0; i <= 8; i++) { g.beginPath(); g.moveTo(i * 64, 0); g.lineTo(i * 64, h); g.stroke(); g.beginPath(); g.moveTo(0, i * 64); g.lineTo(w, i * 64); g.stroke(); } }, [1, 1]);
+const tileMat = (sx, sy) => nicheInner; const _unusedTile = (sx, sy) => { const t = tileMap.clone(); t.needsUpdate = true; t.repeat.set(sx / 0.8, sy / 0.8); return new THREE.MeshStandardMaterial({ map: t, roughness: 0.35, metalness: 0 }); };
+// travertine brick floor
+const floorMap = canvasTex(1024, 1024, (g, w, h) => {
+  const bw = 256, bh = 56;
+  for (let y = 0, row = 0; y < h; y += bh, row++) for (let x = -(row % 2) * bw / 2; x < w; x += bw) {
+    const t = 214 + Math.random() * 18; g.fillStyle = `rgb(${t},${t - 14},${t - 34})`; g.fillRect(x + 1, y + 1, bw - 2, bh - 2);
+    for (let k = 0; k < 6; k++) { g.fillStyle = `rgba(150,125,95,${Math.random() * 0.12})`; g.fillRect(x + Math.random() * bw, y + 4 + Math.random() * (bh - 8), 20 + Math.random() * 80, 1 + Math.random() * 2); } }
+  g.fillStyle = "rgba(170,155,135,0.5)"; for (let y = 0; y < h; y += bh) g.fillRect(0, y, w, 1);
+}, [4, 12]);
+const gravelMap = canvasTex(512, 512, (g, w, h) => { g.fillStyle = "#c9cbcc"; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 5000; i++) { const t = 175 + Math.random() * 75; g.fillStyle = `rgb(${t},${t + 2},${t + 4})`; g.beginPath(); g.ellipse(Math.random() * w, Math.random() * h, 2 + Math.random() * 4, 2 + Math.random() * 3, Math.random() * 3, 0, 7); g.fill(); } }, [4, 4]);
+const white = new THREE.MeshStandardMaterial({ color: "#f4f2ee", roughness: 0.7 });
+const steel = new THREE.MeshStandardMaterial({ name: "AM_Steel", color: "#b7b9b8", metalness: 0.85, roughness: 0.32 });
+const glassTube = new THREE.MeshPhysicalMaterial({ name: "AM_GlassTube", color: "#ffffff", metalness: 0, roughness: 0.05, transparent: true, opacity: 0.22, envMapIntensity: 1.4, side: THREE.DoubleSide });
+const water = new THREE.MeshStandardMaterial({ name: "AM_Water", color: "#dfe9e6", transparent: true, opacity: 0.18, roughness: 0.1 });
+
+// ---------------- room: 4.4 m wide, 6.6 m deep ----------------
+const RW = 4.4, RD = 8.6, RH = 3.3, ZB = -5.0;
+const room = new THREE.Group(); scene.add(room);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(RW, RD + 3), new THREE.MeshStandardMaterial({ map: floorMap, roughness: 0.75 }));
+floor.rotation.x = -Math.PI / 2; floor.position.z = ZB + (RD + 3) / 2; floor.receiveShadow = true; room.add(floor);
+// a wall with rectangular niches cut out of it. local: x along the wall, y up, wall face at z=0, niches go back to z=-depth
+function nicheWall(width, niches, depth = 0.34) {
+  const g = new THREE.Group();
+  const shape = new THREE.Shape(); shape.moveTo(0, 0); shape.lineTo(width, 0); shape.lineTo(width, RH); shape.lineTo(0, RH); shape.lineTo(0, 0);
+  for (const n of niches) { const h = new THREE.Path(); h.moveTo(n.x, n.y); h.lineTo(n.x, n.y + n.h); h.lineTo(n.x + n.w, n.y + n.h); h.lineTo(n.x + n.w, n.y); h.lineTo(n.x, n.y); shape.holes.push(h); }
+  const geo = new THREE.ShapeGeometry(shape); const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 2, uv.getY(i) / 2);
+  const face = new THREE.Mesh(geo, plaster); face.receiveShadow = true; g.add(face);
+  const slots = [];
+  for (const n of niches) {
+    const add = (geo, m, x, y, z, rx = 0, ry = 0) => { const k = new THREE.Mesh(geo, m); k.position.set(x, y, z); k.rotation.set(rx, ry, 0); k.receiveShadow = true; k.castShadow = true; g.add(k); };
+    add(new THREE.PlaneGeometry(n.w, n.h), tileMat(n.w, n.h), n.x + n.w / 2, n.y + n.h / 2, -depth);
+    add(new THREE.PlaneGeometry(depth, n.h), tileMat(depth, n.h), n.x, n.y + n.h / 2, -depth / 2, 0, Math.PI / 2);
+    add(new THREE.PlaneGeometry(depth, n.h), tileMat(depth, n.h), n.x + n.w, n.y + n.h / 2, -depth / 2, 0, -Math.PI / 2);
+    add(new THREE.PlaneGeometry(n.w, depth), tileMat(n.w, depth), n.x + n.w / 2, n.y, -depth / 2, -Math.PI / 2);
+    add(new THREE.PlaneGeometry(n.w, depth), tileMat(n.w, depth), n.x + n.w / 2, n.y + n.h, -depth / 2, Math.PI / 2);
+    const levels = [n.y]; for (let s = 1; s < n.rows; s++) levels.push(n.y + s * n.h / n.rows);
+    for (let s = 0; s < n.rows; s++) {
+      const top = s + 1 < n.rows ? levels[s + 1] : n.y + n.h, y0 = levels[s];
+      if (s > 0) add(new THREE.BoxGeometry(n.w, 0.028, depth), white, n.x + n.w / 2, y0 - 0.014, -depth / 2);
+      // LED line under the shelf above, at the front
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(n.w - 0.04, 0.008, 0.012), new THREE.MeshBasicMaterial({ color: "#fff6ea" }));
+      strip.position.set(n.x + n.w / 2, top - (s + 1 < n.rows ? 0.034 : 0.012), -0.04); g.add(strip);
+      const L = new THREE.RectAreaLight("#fff1df", 3.2, n.w - 0.06, 0.04); L.position.set(n.x + n.w / 2, top - 0.04, -0.06); L.lookAt(n.x + n.w / 2, y0, -0.12); g.add(L);
+      slots.push({ x0: n.x, x1: n.x + n.w, y: y0, h: top - y0, z: -depth / 2 });
+    }
+  }
+  return { group: g, slots };
+}
+// back wall: two tall niches; right wall: three niches along the depth
+const back = nicheWall(RW, [{ x: 0.45, y: 0.3, w: 1.45, h: 2.6, rows: 5 }, { x: RW - 1.9, y: 0.3, w: 1.45, h: 2.6, rows: 5 }]);
+back.group.position.set(-RW / 2, 0, ZB); room.add(back.group);
+const right = nicheWall(RD, [0.5, 2.35, 4.2, 6.05].map((x) => ({ x, y: 0.3, w: 1.5, h: 2.6, rows: 5 })));
+right.group.position.set(RW / 2, 0, ZB); right.group.rotation.y = -Math.PI / 2; room.add(right.group);
+const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(RD, RH), plaster); leftWall.position.set(-RW / 2, RH / 2, ZB + RD / 2); leftWall.rotation.y = Math.PI / 2; leftWall.receiveShadow = true; room.add(leftWall);
+// flat white ceiling with recessed downlights
+const ceil = new THREE.Mesh(new THREE.PlaneGeometry(RW, RD + 3), new THREE.MeshStandardMaterial({ color: "#f7f6f3", roughness: 0.9, emissive: "#f4f1ec", emissiveIntensity: 0.62 })); ceil.rotation.x = Math.PI / 2; ceil.position.set(0, RH, ZB + (RD + 3) / 2); room.add(ceil);
+const downs = [];
+for (const z of [ZB + 0.8, ZB + 2.6, ZB + 4.4, ZB + 6.2]) for (const x of [-1.05, 1.05]) downs.push([x, z]);
+for (const [x, z] of downs) { const d = new THREE.Mesh(new THREE.CircleGeometry(0.06, 32), new THREE.MeshBasicMaterial({ color: "#fffaf2" })); d.rotation.x = Math.PI / 2; d.position.set(x, RH - 0.003, z); room.add(d); }
+
+// ---------------- contents ----------------
+const growers = [];
+function holderFor(arr, s, ry = 0) { const A = buildArrangement(arr); growers.push(A); const h = new THREE.Group(); h.add(A.group); h.scale.setScalar(s); h.rotation.y = ry; A.group.traverse((o) => { if (o.isMesh) o.castShadow = true; }); return h; }
+const stemSet = (f, n, base, L, maxTilt, green, az0 = rnd() * 6.28) => Array.from({ length: n }, (_, i) => {
+  const tilt = (i === 0 ? 2 : 6 + rnd() * maxTilt) * Math.PI / 180, az = az0 + i * 6.28 / n + rnd() * 0.4, l = L * (0.85 + rnd() * 0.25);
+  return { flower: f.id, name: f.name, params: f.params, kind: green ? "greenery" : undefined, spin: rnd() * 6, scale: 0.9 + rnd() * 0.15, base, bend: 0.01,
+    tip: [Math.sin(tilt) * Math.cos(az) * l, Math.sin(tilt) * Math.sin(az) * l, base[2] + Math.cos(tilt) * l] }; });
+function tag(g, x, y, z) { const t = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.03, 0.002), new THREE.MeshStandardMaterial({ name: "AM_Tag", color: "#fbfaf6", roughness: 0.8 })); EXP.push(t); t.position.set(x, y + 0.016, z); t.rotation.x = -0.35; g.add(t); }
+
+(async () => {
+  const cat = (await (await fetch("/api/catalogue")).json()).items;
+  setFlowerForms((await (await fetch("/data/flower_forms.json")).json()).forms);
+  const flowers = cat.filter((i) => i.type === "flower" && !/water-lily|lotus/.test(i.id));
+  const greens = cat.filter((i) => i.type === "greenery");
+  const softGreens = greens.filter((g) => /fern|eucalyptus|ruscus|pittosporum|asparagus|myrtle|olive|salal/.test(g.id));
+  // chosen 6 Dec: silver-dollar eucalyptus -> Italian ruscus everywhere; seeded eucalyptus -> white calla on the flower wall
+  // (Italian ruscus in the niches). Picks and stem counts stay the same, so nothing else moves.
+  const SWAP = { "green-silver-dollar-eucalyptus": "green-italian-ruscus", "green-seeded-eucalyptus": "green-italian-ruscus" };
+  const WALL_SWAP = { "green-silver-dollar-eucalyptus": "green-italian-ruscus", "green-seeded-eucalyptus": "flower-calla-lily" };
+  const swWall = (f) => (WALL_SWAP[f.id] && cat.find((i) => i.id === WALL_SWAP[f.id])) || f;
+  const sw = (f) => (SWAP[f.id] && cat.find((i) => i.id === SWAP[f.id])) || f;
+  window.__runs = [];
+  const vases = CLASSICS.filter((v) => !v.shallow && v.id !== "moon-jar");
+  const vaseTop = (v) => v.profile[v.profile.length - 1][1];
+  // ---- niches: a mix of single-variety bunches, bud vases with one stem, greenery, the odd empty vase, price cards
+  const glassMat = new THREE.MeshPhysicalMaterial({ name: "AM_Glass", color: "#f4f8f7", roughness: 0.04, metalness: 0, transparent: true, opacity: 0.2, envMapIntensity: 1.6, clearcoat: 1, depthWrite: false, side: THREE.DoubleSide });
+  const rimMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    vertexShader: "varying vec3 n; varying vec3 vv; void main(){ vec4 mv = modelViewMatrix*vec4(position,1.); n = normalize(normalMatrix*normal); vv = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }",
+    fragmentShader: "varying vec3 n; varying vec3 vv; void main(){ float f = pow(1.-abs(dot(normalize(n),normalize(vv))), 2.5); gl_FragColor = vec4(vec3(0.55,0.58,0.57)*f, 1.); }" });
+  const waterMat = new THREE.MeshStandardMaterial({ color: "#e3ece9", transparent: true, opacity: 0.16, roughness: 0.1, depthWrite: false });
+  function toGlass(A) {
+    const vg = A.group.children[0]; const ms = []; vg.traverse((o) => { if (o.isMesh) ms.push(o); });
+    ms.forEach((o, i) => { if (i > 0 && !(o.material.map || o.material.isShaderMaterial) && o.material.color && o.material.color.getHex() === 0x2a2622) { o.visible = false; return; }
+      o.material = glassMat; o.castShadow = false; o.renderOrder = 2;  });
+  }
+  for (const wall of [back, right]) for (const sl of wall.slots) {
+    let x = sl.x0 + 0.12;
+    while (x < sl.x1 - 0.12) {
+      const kind = rnd(), v = pick(vases), s = 0.62 + rnd() * 0.2, top = vaseTop(v), base = [0, 0, top - 0.01];
+      const room = sl.h / s - top - 0.03;
+      let stems;
+      if (kind < 0.55) stems = stemSet(sw(pick(flowers)), 3 + Math.floor(rnd() * 4), base, Math.min(0.2, room), 22);          // a bunch of one flower
+      else if (kind < 0.72) stems = stemSet(sw(pick(flowers)), 1, base, Math.min(0.2, room), 0);                             // bud vase, one stem
+      else if (kind < 0.9) stems = stemSet(sw(pick(softGreens)), 3, base, Math.min(0.09, room * 0.5), 30, true);             // greenery
+      else stems = [];                                                                                              // an empty vase
+      const h = holderFor({ vase: v, stems }, s, rnd() * 6.28); h.position.set(x, sl.y, sl.z + (rnd() - 0.5) * 0.06); wall.group.add(h); EXP.push(h);
+      if (wall === back) toGlass(growers[growers.length - 1]);
+      if (stems.length && rnd() < 0.6) tag(wall.group, x + 0.06, sl.y, -0.05);
+      x += 0.2 + rnd() * 0.12;
+    }
+  }
+  // ---- the fresh-flower wall (left): steel rails with glass tubes, one variety per run, like a florist's wall
+  const tubeVase = { id: "tube", profile: [[0.024, 0], [0.024, 0.19]], shallow: false };
+  const wallX = -RW / 2 + 0.07, rows = [0.6, 1.0, 1.4, 1.8], z0 = ZB + 0.6, z1 = ZB + RD - 3.2;
+  for (const y of rows) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.02, z1 - z0 + 0.1), steel); rail.position.set(wallX - 0.02, y + 0.12, (z0 + z1) / 2); room.add(rail); EXP.push(rail);
+    let z = z0;
+    while (z < z1) {
+      const g0 = rnd() < 0.2, f0 = g0 ? pick(softGreens) : pick(flowers), f = swWall(f0), green = f.type === "greenery", run = 3 + Math.floor(rnd() * 4);
+      window.__runs.push([y, +z.toFixed(2), f0.id, f.id]);
+      for (let k = 0; k < run && z < z1; k++, z += 0.115) {
+        const t = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.2, 20, 1, true), glassTube); t.position.set(wallX + 0.02, y + 0.1, z); room.add(t); EXP.push(t);
+        const wtr = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.12, 16), water); wtr.position.set(wallX + 0.02, y + 0.06, z); room.add(wtr); EXP.push(wtr);
+        const stems = stemSet(f, g0 ? 2 : 3, [0, 0, 0.17], green ? 0.08 : 0.2, 14, green, Math.PI / 2);
+        stems.forEach((s) => { s.tip[0] += 0.03; });                       // lean away from the wall
+        const A = buildArrangement({ vase: tubeVase, stems }); growers.push(A); A.group.remove(A.group.children[0]);
+        A.group.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+        const h = new THREE.Group(); h.add(A.group); h.scale.setScalar(0.9); h.position.set(wallX + 0.02, y, z); room.add(h); EXP.push(h);
+      }
+      z += 0.06;
+    }
+  }
+  // ---- round table: brushed steel top on a white plaster pedestal, in a ring of grey gravel
+  const TZ = 0.35;
+  const gravel = new THREE.Mesh(new THREE.CircleGeometry(1.05, 64), new THREE.MeshStandardMaterial({ map: gravelMap, roughness: 1, bumpMap: gravelMap, bumpScale: 2 }));
+  gravel.rotation.x = -Math.PI / 2; gravel.position.set(0, 0.004, TZ); gravel.receiveShadow = true; room.add(gravel);
+  const topM = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.765, 0.045, 96), new THREE.MeshStandardMaterial({ color: "#f3f1ec", roughness: 0.4 })); topM.position.set(0, 0.8375, TZ); topM.castShadow = topM.receiveShadow = true; room.add(topM);
+  const ped = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.82, 0.32), nicheInner); ped.position.set(0.05, 0.41, TZ); ped.castShadow = true; room.add(ped);
+  // the website's bouquet, larger, in the clear glass vase; a few low glass jars of greenery around it
+  const arr = await (await fetch("./arr.json")).json();
+  const clear = CLASSICS.find((v) => v.id === "clear-jar");
+  arr.vase = clear; arr.stems.forEach((s) => { const d = s.tip.map((t, i) => t - s.base[i]); s.base = [0, 0, vaseTop(clear) - 0.012]; s.tip = s.base.map((x, i) => x + d[i]); });
+  const hero = holderFor(arr, 1.6); hero.position.set(0, 0.86, TZ); room.add(hero);
+  // a fern in a stone pot at the edge of the gravel, like the reference
+  growers.forEach((g) => g.update(100));
+  await new Promise((r) => setTimeout(r, 12000));          // let every picture (greenery sprites, petals) finish loading
+  scene.updateMatrixWorld(true);
+  const root = new THREE.Group(); root.name = "ShelfContents"; scene.add(root);
+  for (const o of EXP) root.attach(o);
+  const okImg = (im) => im && ((im instanceof HTMLImageElement && im.complete && im.naturalWidth) || (im instanceof HTMLCanvasElement && im.width) || (typeof ImageBitmap !== "undefined" && im instanceof ImageBitmap));
+  let dropped = 0;
+  root.traverse((o) => { if (!o.isMesh) return; const ms = Array.isArray(o.material) ? o.material : [o.material];
+    ms.forEach((m) => { if (m.isShaderMaterial) { o.visible = false; return; }
+      for (const k of ["map", "normalMap", "roughnessMap", "metalnessMap", "alphaMap", "emissiveMap", "aoMap", "bumpMap", "clearcoatMap", "clearcoatNormalMap", "clearcoatRoughnessMap", "sheenColorMap", "sheenRoughnessMap", "transmissionMap", "thicknessMap", "specularColorMap", "specularIntensityMap", "iridescenceMap", "iridescenceThicknessMap", "anisotropyMap", "lightMap", "displacementMap"])
+        if (m[k] && !okImg(m[k].image)) { const im = m[k].image;
+          if (im && im.data && im.width && (im.data instanceof Uint8Array || im.data instanceof Uint8ClampedArray)) {
+            const c = document.createElement("canvas"); c.width = im.width; c.height = im.height; const g = c.getContext("2d");
+            const n = im.width * im.height, d = new Uint8ClampedArray(n * 4), ch = im.data.length / n;
+            for (let i = 0; i < n; i++) { for (let j = 0; j < 3; j++) d[i * 4 + j] = im.data[i * ch + Math.min(j, ch - 1)]; d[i * 4 + 3] = ch === 4 ? im.data[i * 4 + 3] : 255; }
+            g.putImageData(new ImageData(d, im.width, im.height), 0, 0);
+            const t = new THREE.CanvasTexture(c); t.colorSpace = m[k].colorSpace; t.wrapS = m[k].wrapS; t.wrapT = m[k].wrapT; t.repeat.copy(m[k].repeat); t.flipY = m[k].flipY; m[k] = t;
+          } else { m[k] = null; dropped++; } m.needsUpdate = true; } }); });
+  console.log("dropped textures", dropped);
+  // share identical textures (the exporter writes one PNG per texture object), cap their size at 512 px
+  const texCache = new Map(); let nTex = 0, nUniq = 0;
+  const shrink = (im) => { const k = Math.min(1, 512 / Math.max(im.width || im.naturalWidth, im.height || im.naturalHeight));
+    if (k >= 1 && im instanceof HTMLCanvasElement) return im;
+    const c = document.createElement("canvas"); c.width = Math.max(1, Math.round((im.width || im.naturalWidth) * k)); c.height = Math.max(1, Math.round((im.height || im.naturalHeight) * k));
+    c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); return c; };
+  const matCache = new Map();
+  root.traverse((o) => { if (!o.isMesh || !o.visible) return; const ms = Array.isArray(o.material) ? o.material : [o.material];
+    ms.forEach((m) => { for (const k of ["map", "normalMap", "roughnessMap", "metalnessMap", "alphaMap", "emissiveMap", "aoMap", "clearcoatNormalMap"]) {
+      const t = m[k]; if (!t || !t.image) continue; nTex++;
+      if (t.userData.__dedup) continue;
+      const im = t.image; let key;
+      if (im instanceof HTMLImageElement) key = "img:" + im.src;
+      else { const c = shrink(im); key = "cv:" + c.toDataURL(); }
+      let shared = texCache.get(key + "|" + t.flipY + "|" + t.wrapS);
+      if (!shared) { shared = t; if (!(im instanceof HTMLImageElement)) { shared.image = shrink(im); shared.needsUpdate = true; } shared.userData.__dedup = true; texCache.set(key + "|" + t.flipY + "|" + t.wrapS, shared); nUniq++; }
+      m[k] = shared; } }); });
+  // share identical materials too
+  root.traverse((o) => { if (!o.isMesh) return; if (Array.isArray(o.material)) return; const m = o.material;
+    const key = [m.type, m.name, m.color && m.color.getHex(), m.map && m.map.uuid, m.alphaMap && m.alphaMap.uuid, m.normalMap && m.normalMap.uuid, m.roughness, m.metalness, m.transparent, m.opacity, m.side, m.alphaTest, m.emissive && m.emissive.getHex()].join("|");
+    if (!matCache.has(key)) matCache.set(key, m); o.material = matCache.get(key); });
+  // vases of the same shape share one (lighter) mesh: rebuild lathe/sphere geometry at 64 segments and reuse it
+  const geoCache = new Map(); let nGeo = 0;
+  root.traverse((o) => { if (!o.isMesh || !o.geometry.parameters) return; const g = o.geometry, p = g.parameters;
+    if (g.type !== "LatheGeometry" && g.type !== "SphereGeometry" && g.type !== "CylinderGeometry" && g.type !== "TubeGeometry") return;
+    const key = g.type + JSON.stringify(p, (k, v) => (v && v.isVector2 ? [v.x, v.y] : (typeof v === "number" ? +v.toFixed(5) : v)));
+    let ng = geoCache.get(key);
+    if (!ng) {
+      if (g.type === "LatheGeometry") { const pts = p.points.length > 60 ? p.points.filter((_, i) => i % 2 === 0 || i === p.points.length - 1) : p.points; ng = new THREE.LatheGeometry(pts, Math.min(p.segments, 64)); }
+      else if (g.type === "SphereGeometry") ng = new THREE.SphereGeometry(p.radius, Math.min(p.widthSegments, 24), Math.min(p.heightSegments, 12));
+      else ng = g;
+      geoCache.set(key, ng); nGeo++;
+    }
+    o.geometry = ng; });
+  console.log("unique geometries", nGeo);
+  // identical flower heads (same flower, fully open) share one mesh
+  const bufCache = new Map(); let nBuf = 0, nBufAll = 0;
+  const hashGeo = (g) => { const p = g.attributes.position.array; let h = 2166136261 >>> 0; const st = Math.max(1, Math.floor(p.length / 4000));
+    for (let i = 0; i < p.length; i += st) { h ^= Math.round(p[i] * 1e5); h = Math.imul(h, 16777619) >>> 0; }
+    return p.length + ":" + h + ":" + (g.index ? g.index.count : 0) + ":" + Object.keys(g.attributes).join(","); };
+  root.traverse((o) => { if (!o.isMesh || o.geometry.type !== "BufferGeometry" || !o.material.isMeshPhysicalMaterial) return; nBufAll++;
+    const k = hashGeo(o.geometry); if (!bufCache.has(k)) { bufCache.set(k, o.geometry); nBuf++; } o.geometry = bufCache.get(k); });
+  // heads of the same flower differ only a little (random petals): keep 3 shapes per flower and size, reuse them
+  const groups = new Map(); let local = 0, moved = 0;
+  root.traverse((o) => { if (!o.isMesh || o.geometry.type !== "BufferGeometry" || !o.material.isMeshPhysicalMaterial) return;
+    const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); const bs = g.boundingSphere;
+    if (bs.center.length() > bs.radius * 0.8) return; local++;
+    const k = o.material.uuid + ":" + g.attributes.position.count + ":" + Math.round(Math.log(bs.radius) * 6);
+    const arr = groups.get(k) || []; groups.set(k, arr);
+    if (arr.length < 3) { if (!arr.includes(g)) arr.push(g); } else { o.geometry = arr[moved % 3]; moved++; } });
+  window.__heads = nBufAll + " heads, local " + local + ", reused " + moved + ", groups " + groups.size;
+  console.log("textures", nTex, "unique", nUniq, "materials", matCache.size);
+  { const seen = new Set(), by = {}; let texB = 0; const tseen = new Set();
+    root.traverse((o) => { if (!o.isMesh || !o.visible) return; const g = o.geometry; const m = o.material;
+      if (m.map && !tseen.has(m.map.image)) { tseen.add(m.map.image); texB += (m.map.image.width || 0) * (m.map.image.height || 0) * 0.5; }
+      if (seen.has(g)) return; seen.add(g);
+      let b = 0; for (const k in g.attributes) b += g.attributes[k].array.byteLength; if (g.index) b += g.index.array.byteLength;
+      const key = g.type + "/" + (m.name || m.type) + "/" + (o.name || o.parent && o.parent.name || "");
+      by[key] = by[key] || [0, 0]; by[key][0] += b; by[key][1]++; });
+    window.__stats = Object.entries(by).sort((a, b) => b[1][0] - a[1][0]).slice(0, 25).map(([k, v]) => k + " " + (v[0] / 1e6).toFixed(1) + "MB x" + v[1]).join("\n") + "\ntex~" + (texB / 1e6).toFixed(1) + "MB n" + tseen.size; }
+  if (P.get("stats")) { document.getElementById("msg").textContent = "stats " + window.__heads; return; }
+  const glb = await new GLTFExporter().parseAsync(root, { binary: true, onlyVisible: true });
+  document.getElementById("msg").textContent = "exported " + EXP.length + " / " + (glb.byteLength / 1e6).toFixed(1) + " MB";
+  window.__up = await fetch("/api/thumb?id=arrangement-preview-glass-jugs", { method: "POST", body: new Blob([glb]) }).then((r) => r.status);
+  return;
+
+  // ---------------- light ----------------
+  scene.add(new THREE.HemisphereLight("#fbf8f3", "#b9b0a4", 0.72));
+  const key = new THREE.DirectionalLight("#fff4e8", 0.75); key.position.set(-2, 4, 3); key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048); key.shadow.radius = 8; key.shadow.bias = -0.0004;
+  Object.assign(key.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 0.1, far: 14 }); scene.add(key);
+  const spot = new THREE.SpotLight("#ffeedd", 30, 5, 0.38, 0.6, 1.4); spot.position.set(0.5, RH - 0.05, TZ + 1.1); spot.target.position.set(0, 1.15, TZ);
+  spot.castShadow = true; spot.shadow.mapSize.set(2048, 2048); spot.shadow.bias = -0.0003; scene.add(spot, spot.target);
+  const wash = new THREE.RectAreaLight("#fff3e4", 1.6, 5.5, 0.4); wash.position.set(-RW / 2 + 0.6, RH - 0.1, ZB + 3.0); wash.lookAt(-RW / 2, 1.2, ZB + 3.0); scene.add(wash);
+  for (const [x, z] of downs) { const p = new THREE.PointLight("#fff2e2", 1.4, 5, 1.6); p.position.set(x, RH - 0.15, z); scene.add(p); }
+  const fill = new THREE.RectAreaLight("#ffffff", 0.6, RW - 0.4, RD - 1); fill.position.set(0, RH - 0.02, ZB + RD / 2); fill.lookAt(0, 0, ZB + RD / 2); scene.add(fill);
+
+  // ---------------- camera + depth of field ----------------
+  const camera = new THREE.PerspectiveCamera(38, W / H, 0.05, 40);
+  camera.position.set(0.5, 1.62, 3.4); camera.lookAt(-0.08, 1.12, -1.0);
+  const composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  const focus = camera.position.distanceTo(new THREE.Vector3(0, 1.15, TZ));
+  if (P.get("dof") !== "0") composer.addPass(new BokehPass(scene, camera, { focus, aperture: +(P.get("ap") || 0.0018), maxblur: 0.006 }));
+  composer.addPass(new OutputPass());
+  await new Promise((r) => setTimeout(r, 6000));
+  composer.render(); composer.render();
+  document.getElementById("msg").textContent = "done";
+  const out = document.createElement("canvas"); out.width = W; out.height = H * 2; const og = out.getContext("2d");
+  og.drawImage(renderer.domElement, 0, 0);
+  // distance image below it (white = near), used afterwards for a gentle depth of field
+  const dm = new THREE.ShaderMaterial({ vertexShader: "varying float vD; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vD = -mv.z; gl_Position = projectionMatrix * mv; }",
+    fragmentShader: "varying float vD; void main(){ float d = clamp(vD / 12.0, 0.0, 1.0); gl_FragColor = vec4(vec3(1.0 - d), 1.0); }" });
+  scene.overrideMaterial = dm; const bg = scene.background; scene.background = new THREE.Color("#000000");
+  renderer.toneMapping = THREE.NoToneMapping; renderer.render(scene, camera); og.drawImage(renderer.domElement, 0, H);
+  const b = await new Promise((r) => out.toBlob(r, "image/png"));
+  window.__up = await fetch("/api/thumb?id=arrangement-preview-glass-jugs", { method: "POST", body: b }).then((r) => r.status);
+})().catch((e) => { document.getElementById("msg").textContent = "ERR " + e.message + " " + e.stack; });
+</script></body></html>

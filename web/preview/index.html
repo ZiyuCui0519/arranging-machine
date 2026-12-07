@@ -1,0 +1,72 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Flower preview</title>
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+               "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }
+</script>
+<style>
+  html, body { margin: 0; background: #0b0c0e; color: #e9d3a8; font: 13px Georgia, serif; }
+  #wrap { position: relative; }
+  canvas { position: absolute; inset: 0; }
+  .lab { position: absolute; box-sizing: border-box; width: var(--cw); text-align: left; padding: 8px 10px; font-style: italic; font-size: 15px; pointer-events: none; }
+  .lab img { position: absolute; right: 8px; top: 8px; width: 46px; height: 46px; object-fit: contain; background: #18150f; border-radius: 4px; }
+</style></head>
+<body><div id="wrap"></div>
+<script type="module">
+// Preview only: renders every flower with the website's lighting, using the NEW flower code in this folder.
+import * as THREE from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { flowerHead, setFlowerForms, setPetalGamma } from "./flower3d.js";
+const Q = new URLSearchParams(location.search);
+if (Q.has("gamma") || Q.has("bump")) setPetalGamma(+(Q.get("gamma") || 1.35), Q.has("bump") ? +Q.get("bump") : null);
+const QS = new URLSearchParams(location.search), ONLY = QS.get("only")?.split(",");
+const COLS = +(QS.get("cols") || 4), ROWS = Math.ceil((ONLY ? ONLY.length : 24) / COLS), W = Math.min(window.innerWidth, 1400), cw = W / COLS, ch = cw * 0.8, H = ch * ROWS;
+document.getElementById("wrap").style.cssText = `width:${W}px;height:${H}px`;
+const wrap = document.getElementById("wrap");
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1); renderer.setSize(W, H);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.setScissorTest(true);
+wrap.appendChild(renderer.domElement);
+const pm = new THREE.PMREMGenerator(renderer);
+const envTex = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+
+const forms = (await (await fetch("./flower_forms.json")).json()).forms;
+setFlowerForms(forms);
+const items = (await (await fetch("/api/catalogue")).json()).items;
+const cards = await (await fetch("/data/cards/cards.json")).json().catch(() => ({}));
+const ids = ONLY ? ONLY.map((x) => "flower-" + x) : Object.keys(forms);
+ids.forEach((id, k) => {
+  const it = items.find((x) => x.id === id); if (!it) return;
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color("#0b0c0e");
+  scene.environment = envTex; scene.environmentIntensity = 0.8;
+  scene.add(new THREE.HemisphereLight("#f4efe6", "#1c1b1a", 0.45));
+  const key = new THREE.DirectionalLight("#fff1dc", 2.4); key.position.set(1.3, 1.8, 0.7); key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.002;
+  Object.assign(key.shadow.camera, { left: -0.15, right: 0.15, top: 0.15, bottom: -0.15, near: 0.1, far: 5 });
+  scene.add(key);
+  const fill = new THREE.DirectionalLight("#dfe6f0", 0.35); fill.position.set(-0.4, 0.6, 1.6); scene.add(fill);
+  const rim = new THREE.DirectionalLight("#cfe0ff", 0.8); rim.position.set(-1.5, 1.0, -1.2); scene.add(rim);
+  const head = flowerHead({ ...it.params, photo: true, open: 1 }, 1, id);
+  head.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  head.rotation.x = -Math.PI / 2;                       // flower faces +Z -> faces up
+  scene.add(head);
+  const box = new THREE.Box3().setFromObject(head), c = box.getCenter(new THREE.Vector3()), r = box.getSize(new THREE.Vector3()).length() / 2;
+  const cam = new THREE.PerspectiveCamera(30, cw / ch, 0.001, 10);
+  const dir = new THREE.Vector3(0.75, 0.6, 0.9).normalize();
+  cam.position.copy(c).addScaledVector(dir, r / Math.sin(THREE.MathUtils.degToRad(15)) * 0.72);
+  cam.lookAt(c);
+  const col = k % COLS, row = Math.floor(k / COLS);
+  const x = col * cw, y = H - (row + 1) * ch;
+  renderer.setViewport(x, y, cw, ch); renderer.setScissor(x, y, cw, ch);
+  renderer.render(scene, cam);
+  const lab = document.createElement("div"); lab.className = "lab";
+  lab.style.left = col * cw + "px"; lab.style.setProperty("--cw", cw + "px"); lab.style.top = row * ch + "px";
+  const card = cards[id];
+  lab.innerHTML = it.name + (card ? `<img src="/data/${card.file || card}">` : "");
+  wrap.appendChild(lab);
+});
+document.title = "ready";
+</script></body></html>

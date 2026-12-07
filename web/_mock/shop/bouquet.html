@@ -1,0 +1,27 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Flower shop · export centre bouquet</title>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
+</head><body><p id="msg">exporting…</p>
+<script type="module">
+// Exports the bouquet shown on the round table in the effect images (arr.json, in the clear glass vase)
+// as data/arrangements/<id>.glb — the same file the website's Finish button writes — so the live link in
+// Blender (blender/shop_live_v2.py) stands it on the table.
+import * as THREE from "three";
+import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
+import { buildArrangement, setFlowerForms } from "../../flower3d.js";
+import { CLASSICS } from "../../vasegeo.js";
+(async () => {
+  setFlowerForms((await (await fetch("/data/flower_forms.json")).json()).forms);
+  const arr = await (await fetch("./arr.json")).json();
+  const clear = CLASSICS.find((v) => v.id === "clear-jar");
+  const top = clear.profile[clear.profile.length - 1][1];
+  arr.vase = clear; arr.stems.forEach((s) => { const d = s.tip.map((t, i) => t - s.base[i]); s.base = [0, 0, top - 0.012]; s.tip = s.base.map((x, i) => x + d[i]); });
+  const A = buildArrangement(arr); A.update(1e6);
+  A.group.rotation.x = 0;                       // same as the website's Finish export (app.js)
+  const scene = new THREE.Scene(); scene.add(A.group); scene.updateMatrixWorld(true);
+  await new Promise((r) => setTimeout(r, 3000));
+  const glb = await new GLTFExporter().parseAsync(A.group, { binary: true, onlyVisible: true });
+  window.__up = await fetch("/api/glb?id=" + encodeURIComponent(arr.id), { method: "POST", headers: { "Content-Type": "model/gltf-binary" }, body: glb }).then((r) => r.status);
+  document.getElementById("msg").textContent = "done " + arr.id + " " + (glb.byteLength / 1e6).toFixed(1) + " MB";
+})().catch((e) => { document.getElementById("msg").textContent = "ERR " + e.message; });
+</script></body></html>

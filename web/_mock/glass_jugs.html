@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Glass vase options · effect image</title>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
+<style>html,body{margin:0;background:#0b0a09;color:#eceae6;font:14px system-ui}#out{display:block;margin:0 auto}#msg{position:fixed;top:8px;left:8px;color:#888}</style></head>
+<body><div id="msg">rendering…</div><canvas id="out"></canvas>
+<script type="module">
+import * as THREE from 'three';
+
+// ---- renderer + scene (same 3000K gallery spot as the site) ----
+const S = 640;
+const ren = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+ren.setPixelRatio(1); ren.setSize(S, S, false); ren.toneMapping = THREE.ACESFilmicToneMapping; ren.toneMappingExposure = .8;
+ren.shadowMap.enabled = true; ren.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+{ const c = document.createElement('canvas'); c.width = 512; c.height = 512; const g = c.getContext('2d');
+  const gr = g.createRadialGradient(256, 190, 0, 256, 190, 330); gr.addColorStop(0, '#2a2018'); gr.addColorStop(.5, '#0f0c09'); gr.addColorStop(1, '#040404');
+  g.fillStyle = gr; g.fillRect(0, 0, 512, 512); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; scene.background = t; }
+{ const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const g = c.getContext('2d'); g.fillStyle = '#15120f'; g.fillRect(0, 0, 1024, 512);
+  const blob = (x, y, rx, ry, col, a) => { const R = Math.max(rx, ry), gr = g.createRadialGradient(x, y, 0, x, y, R); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.save(); g.globalAlpha = a; g.translate(x, y); g.scale(rx / R, ry / R); g.translate(-x, -y); g.fillStyle = gr; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill(); g.restore(); };
+  blob(512, 70, 420, 120, '#ffe2b8', 1); blob(512, 40, 700, 90, '#ffd8a8', .5); blob(256, 250, 180, 60, '#3a2c20', .6); blob(768, 250, 180, 60, '#3a2c20', .6);
+  for (let i = 0; i < 8; i++) blob(64 + i * 128, 250, 22, 150, '#f3e3c8', .9);          // tall soft strips all round: bright edges on the glass
+  const et = new THREE.CanvasTexture(c); et.colorSpace = THREE.SRGBColorSpace; et.mapping = THREE.EquirectangularReflectionMapping;
+  scene.environment = new THREE.PMREMGenerator(ren).fromEquirectangular(et).texture; }
+scene.add(new THREE.HemisphereLight('#ffd3a0', '#000000', .07));
+const sp = new THREE.SpotLight('#ffd3a0', 9, 0, .2, .9, 0); sp.position.set(20, 300, 120); sp.target.position.set(0, 15, 0);
+sp.castShadow = true; sp.shadow.mapSize.set(2048, 2048); sp.shadow.bias = -.0003; scene.add(sp, sp.target);
+const fl = new THREE.DirectionalLight('#ffd3a0', .15); fl.position.set(30, 60, 220); scene.add(fl);
+const pl = new THREE.Mesh(new THREE.BoxGeometry(40, 40, 40), new THREE.MeshStandardMaterial({ color: '#e9e6e1', roughness: .85, envMapIntensity: .25 }));
+pl.position.y = -20; pl.receiveShadow = true; scene.add(pl);
+const cam = new THREE.PerspectiveCamera(26, 1, 1, 2000);
+const holder = new THREE.Group(); scene.add(holder);
+const stemMat = new THREE.MeshStandardMaterial({ color: '#3f5f26', roughness: .55 });
+const waterMat = new THREE.MeshPhysicalMaterial({ color: '#f4fbf8', roughness: 0, transmission: 1, thickness: 4, ior: 1.33, attenuationColor: new THREE.Color('#cfe6dc'), attenuationDistance: 25 });
+
+function build(prof, g) {
+  holder.clear();
+  const H = prof[prof.length - 1][1];
+  const v = new THREE.Mesh(glassGeo(prof), glassMat(g)); v.castShadow = true; holder.add(v);
+  holder.add(new THREE.Mesh(waterGeo(prof, H * .55), waterMat));
+  const rm = prof[prof.length - 1][0];
+  [[-.35, .12, 1.0], [.25, -.08, 1.15], [.05, .3, .9], [.4, .2, 1.05]].forEach(([a, b, s]) => {   // a few stems, so you can judge clarity
+    const top = new THREE.Vector3(Math.sin(a) * (rm * .9 + 6 * s), H + 14 * s, b * 6), bot = new THREE.Vector3(a * 1.5, 1.4, b * 1.5);
+    const c = new THREE.LineCurve3(bot, top); const m = new THREE.Mesh(new THREE.TubeGeometry(c, 8, .3, 8), stemMat); m.castShadow = true; holder.add(m);
+  });
+  return H;
+}
+function shot(H, W) {
+  const F = Math.max(H + 14, W * 1.4, 26), D = F * 2.55;
+  cam.position.set(Math.sin(.45) * D, H * .62 + D * .09, Math.cos(.45) * D); cam.lookAt(0, H * .62, 0);
+  ren.render(scene, cam); return ren.domElement;
+}
+
+// ---- glass jugs: profile [[r, y]] cm + spout + one handle ----
+const smooth = (pts, n = 90) => new THREE.SplineCurve(pts.map(([r, y]) => new THREE.Vector2(r, y))).getSpacedPoints(n).map((p) => [Math.max(.3, p.x), p.y]);
+const JUGS = [
+  { n: 'A · Glass jug', d: 'round belly, short neck, flared lip', H: 20,
+    prof: smooth([[4.4, 0], [5.6, 1.2], [6.8, 5], [6.9, 8], [6, 12], [4.8, 15.2], [4.9, 17.5], [6.2, 20]]), spout: 1.4, handle: [[.84, 0], [1.75, -.03], [1.6, -.28], [1.02, -.52]] },
+  { n: 'B · Tall jug', d: 'slimmer, longer neck', H: 24,
+    prof: smooth([[4.2, 0], [5.4, 1.4], [6.1, 6], [5.9, 10], [4.6, 15], [4.2, 19], [4.6, 22], [5.7, 24]]), spout: 1.3, handle: [[.88, 0], [1.8, -.05], [1.7, -.32], [1.06, -.6]] },
+  { n: 'C · Round jug', d: 'squat, wide mouth', H: 18,
+    prof: smooth([[5, 0], [6.6, 1.4], [7.9, 5.5], [7.6, 9.5], [6.1, 13.2], [5.6, 15.5], [6.9, 18]]), spout: 1.5, handle: [[.8, 0], [1.6, -.02], [1.5, -.3], [1, -.55]] },
+];
+function closedPts(prof, t = .3, baseT = 1.0) {
+  const top = prof[prof.length - 1], H = top[1];
+  const pts = [new THREE.Vector2(.01, 0), ...prof.map(([r, y]) => new THREE.Vector2(r, y))];
+  for (let i = 1; i <= 6; i++) { const a = Math.PI * i / 6; pts.push(new THREE.Vector2(top[0] - t / 2 + Math.cos(a) * t / 2, H + Math.sin(a) * t * .5)); }
+  for (let i = prof.length - 1; i >= 0; i--) { const [r, y] = prof[i]; if (y < baseT) break; pts.push(new THREE.Vector2(Math.max(.2, r - t), y)); }
+  pts.push(new THREE.Vector2(.01, baseT));
+  return pts;
+}
+function jugGeo(j) {
+  const g = new THREE.LatheGeometry(closedPts(j.prof), 160), p = g.attributes.position, H = j.H;
+  for (let i = 0; i < p.count; i++) {                    // pull a pouring spout out of the lip, facing +x
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = Math.hypot(x, z), a = Math.atan2(z, x);
+    const w = Math.pow(Math.max(0, Math.cos(a)), 8), h = THREE.MathUtils.smoothstep(y, H * .78, H + .2);
+    const dr = j.spout * w * h, dy = .7 * w * h;
+    if (r > .05) { p.setX(i, x * (r + dr) / r); p.setZ(i, z * (r + dr) / r); } p.setY(i, y + dy);
+  }
+  g.computeVertexNormals(); return g;
+}
+function handleGeo(j) {                                     // [radial factor of rim radius, height factor below rim]
+  const H = j.H, rim = j.prof[j.prof.length - 1][0];
+  const pts = [new THREE.Vector3(-rim * .9, H - .9, 0)].concat(j.handle.map(([f, dh]) => new THREE.Vector3(-rim * f, H - .9 + dh * H, 0)));
+  pts.push(new THREE.Vector3(-(j.prof.find(([, y]) => y >= H * .38)[0]) * .97, H * .38, 0));
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 80, .42, 16, false);
+}
+const glass = new THREE.MeshPhysicalMaterial({ color: '#ffffff', metalness: 0, roughness: .14, transmission: 1, thickness: .6, ior: 1.5,
+  attenuationColor: new THREE.Color('#e4eeec'), attenuationDistance: 22, specularIntensity: 1, clearcoat: 1, clearcoatRoughness: .05, envMapIntensity: 4.5 });
+const rim = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  uniforms: { col: { value: new THREE.Color('#fff1dc') }, k: { value: .55 } },
+  vertexShader: 'varying vec3 n; varying vec3 v; void main(){ vec4 mv = modelViewMatrix*vec4(position,1.); n = normalize(normalMatrix*normal); v = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }',
+  fragmentShader: 'uniform vec3 col; uniform float k; varying vec3 n; varying vec3 v; void main(){ float f = pow(1.-abs(dot(normalize(n),normalize(v))), 2.2); gl_FragColor = vec4(col*f*k + col*.035, 1.); }' });
+const out = document.getElementById('out'); out.width = S * 3; out.height = S;
+const ctx = out.getContext('2d');
+JUGS.forEach((j, i) => {
+  holder.clear();
+  const m = new THREE.Mesh(jugGeo(j), glass); m.castShadow = true; holder.add(m);
+  const hd = new THREE.Mesh(handleGeo(j), glass); hd.castShadow = true; holder.add(hd); holder.add(new THREE.Mesh(m.geometry, rim), new THREE.Mesh(hd.geometry, rim));
+  holder.rotation.y = 0.3;                                 // spout to the right-front, handle to the back-left
+  const F = Math.max(j.H + 10, 26), D = F * 4.2;
+  cam.position.set(Math.sin(.45) * D, j.H * .45 + D * .42, Math.cos(.45) * D); cam.lookAt(0, j.H * .2 - 4, 0);
+  ren.render(scene, cam); ctx.drawImage(ren.domElement, i * S, 0);
+  ctx.fillStyle = '#eceae6'; ctx.font = '500 24px Georgia, serif'; ctx.fillText(j.n, i * S + 22, 40);
+  ctx.fillStyle = '#8b8a86'; ctx.font = '15px system-ui'; ctx.fillText(`${j.d} · ${j.H} cm · mouth ${(2 * j.prof[j.prof.length - 1][0]).toFixed(0)} cm`, i * S + 22, 64);
+});
+out.style.width = Math.min(innerWidth, out.width) + 'px';
+document.getElementById('msg').remove(); window.done = 1;
+</script></body></html>

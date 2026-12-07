@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Plinth textures · The Arranging Machine</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  html, body { overflow: auto; }
+  .wrap { padding: 28px 32px 120px; max-width: 1400px; margin: 0 auto; }
+  h1 { font: 400 32px var(--serif); margin: 0 0 4px; }
+  .lead { color: var(--muted); margin: 0 0 28px; font-size: 13px; }
+  section { margin-bottom: 34px; }
+  h2 { font: 400 22px var(--serif); margin: 0; }
+  h2 small { font: 10px var(--sans); letter-spacing: 0.14em; color: var(--muted); margin-left: 10px; text-transform: uppercase; }
+  .row { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 12px; }
+  .tex { background: #121417; border: 1px solid var(--line); border-radius: 10px; padding: 8px; text-align: center; cursor: pointer; }
+  .tex:hover { border-color: rgba(255,255,255,0.25); }
+  .tex.on { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
+  .tex img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; background: #242424; display: block; }
+  .tex .id { font-size: 12px; margin-top: 6px; }
+  .tex.on .id { color: var(--gold); }
+  .tex a { font-size: 10px; color: var(--muted); }
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 14px 32px; background: rgba(11,12,14,0.95); border-top: 1px solid var(--line); display: flex; gap: 14px; align-items: center; }
+  .bar code { flex: 1; font: 12px ui-monospace, monospace; color: var(--gold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Plinth textures</h1>
+  <p class="lead">Real scanned materials from ambientCG (CC0, free to use). Click one texture per plinth, then press Copy choices and paste the line to Claude.</p>
+  <div id="sections"></div>
+</div>
+<div class="bar">
+  <code id="summary">Nothing chosen yet</code>
+  <button id="copy" class="pill gold">Copy choices</button>
+</div>
+<script>
+const THUMB = (id) => `https://acg-media.struffelproductions.com/file/ambientCG-Web/media/thumbnail/256-JPG-242424/${id}.jpg`;
+const PAGE = (id) => `https://ambientcg.com/view?id=${id}`;
+const WOODS = ["Wood049", "Wood051", "Wood058", "Wood066", "Wood067", "Wood092", "Wood094", "Wood095", "Wood096", "WoodFloor043", "WoodFloor051"];
+const GROUPS = [
+  { plinth: "gallery", name: "Gallery Cube", kind: "Plaster / painted",
+    ids: ["Plaster001", "Plaster002", "Plaster003", "Plaster004", "Plaster006", "Plaster007", "PaintedPlaster016", "PaintedPlaster017"] },
+  { plinth: "marble", name: "Marble Pedestal", kind: "Marble / onyx",
+    ids: ["Marble006", "Marble012", "Marble014", "Marble016", "Marble020", "Marble021", "Onyx011", "Onyx013", "Onyx015"] },
+  { plinth: "lacquer", name: "Lacquer Stand", kind: "Dark wood (will be darkened and glossed)", ids: WOODS },
+  { plinth: "oak-stool", name: "Oak Stool", kind: "Pale wood", ids: WOODS },
+  { plinth: "concrete", name: "Concrete Block", kind: "Concrete",
+    ids: ["Concrete019", "Concrete023", "Concrete024", "Concrete030", "Concrete031", "Concrete032", "Concrete034", "Concrete035", "Concrete036", "Concrete040", "Concrete045", "Concrete046"] },
+  { plinth: "travertine", name: "Travertine Slab", kind: "Travertine / terrazzo",
+    ids: ["Travertine009", "Terrazzo001", "Terrazzo004", "Terrazzo005", "Terrazzo011", "Terrazzo013", "Terrazzo018"] },
+  { plinth: "stones", name: "Stone Stack", kind: "Rock",
+    ids: ["Rock020", "Rock029", "Rock030", "Rock035", "Rock050", "Rock051", "Rock058", "Rock060"] },
+  { plinth: "mirror", name: "Mirror Cube", kind: "Metal",
+    ids: ["Metal032", "Metal041A", "Metal046A", "Metal048A", "Metal049A", "Metal053C", "Metal055A", "Metal063", "Metal064"] },
+];
+const chosen = {};
+document.getElementById("sections").innerHTML = GROUPS.map((g) => `
+  <section data-plinth="${g.plinth}">
+    <h2>${g.name}<small>${g.kind}</small></h2>
+    <div class="row">${g.ids.map((id) => `
+      <div class="tex" data-id="${id}">
+        <img loading="lazy" src="${THUMB(id)}" alt="${id}" onerror="this.closest('.tex').style.display='none'">
+        <div class="id">${id}</div>
+        <a href="${PAGE(id)}" target="_blank" onclick="event.stopPropagation()">view on ambientCG ↗</a>
+      </div>`).join("")}
+    </div>
+  </section>`).join("");
+
+document.querySelectorAll(".tex").forEach((el) => (el.onclick = () => {
+  const sec = el.closest("section");
+  sec.querySelectorAll(".tex").forEach((t) => t.classList.toggle("on", t === el));
+  chosen[sec.dataset.plinth] = el.dataset.id;
+  const text = Object.entries(chosen).map(([p, id]) => `${p}: ${id}`).join(", ");
+  document.getElementById("summary").textContent = text;
+}));
+document.getElementById("copy").onclick = async () => {
+  const text = document.getElementById("summary").textContent;
+  try { await navigator.clipboard.writeText(text); document.getElementById("copy").textContent = "Copied"; }
+  catch { document.getElementById("copy").textContent = "Select the text and copy"; }
+  setTimeout(() => (document.getElementById("copy").textContent = "Copy choices"), 1500);
+};
+</script>
+</body>
+</html>

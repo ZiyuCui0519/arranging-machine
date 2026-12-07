@@ -1,0 +1,391 @@
+{
+ "forms": {
+  "flower-rose": {
+   "form": "lush",
+   "size": 1.0,
+   "count": 55,
+   "cupIn": 1.2,
+   "cupOut": 0.4,
+   "liftIn": 86,
+   "liftOut": 22,
+   "liftPow": 1.0,
+   "wIn": 0.7,
+   "wOut": 0.75,
+   "ruffle": 0.12,
+   "rfreq": 4,
+   "crinkle": 0.04,
+   "curl": 0.8,
+   "drop": 0.2,
+   "colours": [
+    "#e0587a",
+    "#f4a7bb"
+   ]
+  },
+  "flower-camellia": {
+   "form": "lush",
+   "size": 1.05,
+   "count": 24,
+   "cupIn": 0.35,
+   "cupOut": 0.1,
+   "liftIn": 55,
+   "liftOut": 8,
+   "liftPow": 0.8,
+   "wIn": 0.85,
+   "wOut": 0.9,
+   "ruffle": 0.06,
+   "rfreq": 3,
+   "curl": 0.15,
+   "drop": 0.08,
+   "stamens": true,
+   "grow": 0.4,
+   "cupV": 0.05,
+   "colours": [
+    "#c01838",
+    "#e04058"
+   ]
+  },
+  "flower-carnation": {
+   "form": "lush",
+   "size": 0.75,
+   "count": 70,
+   "cupIn": 0.6,
+   "cupOut": 0.2,
+   "liftIn": 72,
+   "liftOut": 22,
+   "liftPow": 0.8,
+   "wIn": 0.5,
+   "wOut": 0.55,
+   "ruffle": 0.6,
+   "rfreq": 10,
+   "crinkle": 0.3,
+   "notch": 1,
+   "curl": 0.15,
+   "shape": "oval",
+   "edge": true,
+   "drop": 0.12,
+   "colours": [
+    "#e8546a",
+    "#f7a0aa"
+   ]
+  },
+  "flower-water-lily": {
+   "form": "waterlily",
+   "size": 1.1,
+   "colours": [
+    "#f2eaa6",
+    "#fffbe0"
+   ]
+  },
+  "flower-lotus": {
+   "form": "waterlily",
+   "size": 1.3,
+   "lotus": true,
+   "colours": [
+    "#e8609a",
+    "#fde6ee"
+   ]
+  },
+  "flower-magnolia": {
+   "form": "tulip",
+   "size": 1.4,
+   "petals": 9
+  },
+  "flower-tiger-lily": {
+   "form": "lily",
+   "size": 1.1,
+   "spots": true
+  },
+  "flower-bearded-iris": {
+   "form": "iris",
+   "size": 1.0,
+   "colours": [
+    "#f0d55a",
+    "#fff2b0"
+   ]
+  },
+  "flower-columbine": {
+   "form": "columbine",
+   "size": 0.8,
+   "colours": [
+    "#5a56b8",
+    "#f4f2fa"
+   ]
+  },
+  "flower-cyclamen": {
+   "form": "cyclamen",
+   "size": 0.6,
+   "colours": [
+    "#d8285a",
+    "#f07090"
+   ]
+  },
+  "flower-oxeye-daisy": {
+   "form": "daisy",
+   "size": 0.9
+  },
+  "flower-common-dandelion": {
+   "form": "daisy",
+   "size": 0.7,
+   "rays": 60,
+   "fluffy": true
+  },
+  "flower-sunflower": {
+   "form": "daisy",
+   "size": 1.7,
+   "disc": 0.45
+  },
+  "flower-love-in-the-mist": {
+   "form": "nigella",
+   "size": 0.8,
+   "colours": [
+    "#6f8fe0",
+    "#b8ccf4"
+   ]
+  },
+  "flower-daffodil": {
+   "form": "trumpet",
+   "size": 1.0
+  },
+  "flower-morning-glory": {
+   "form": "trumpet",
+   "size": 1.0,
+   "funnel": true
+  },
+  "flower-azalea": {
+   "form": "trumpet",
+   "size": 0.9,
+   "funnel": true,
+   "petals": 5,
+   "stamens": true
+  },
+  "flower-pink-primrose": {
+   "form": "primrose",
+   "size": 0.75
+  },
+  "flower-sweet-pea": {
+   "form": "pea",
+   "size": 0.8,
+   "colours": [
+    "#f08c78",
+    "#fbc4b4"
+   ]
+  },
+  "flower-corn-poppy": {
+   "form": "poppy",
+   "size": 1.0,
+   "colours": [
+    "#cc1428",
+    "#e43040"
+   ]
+  },
+  "flower-sweet-william": {
+   "form": "cluster",
+   "size": 0.75
+  },
+  "flower-wild-pansy": {
+   "form": "pansy",
+   "size": 0.8,
+   "colours": [
+    "#7b5bb8",
+    "#f6f1e0"
+   ]
+  },
+  "flower-japanese-anemone": {
+   "form": "anemone",
+   "size": 0.95,
+   "petals": 6
+  },
+  "flower-foxglove": {
+   "form": "bell",
+   "size": 1.0
+  },
+  "flower-calla-lily": {
+   "form": "calla",
+   "size": 1.0
+  },
+  "flower-amaryllis": {
+   "form": "lily",
+   "size": 1.25,
+   "wide": true,
+   "petals": 6
+  },
+  "flower-dahlia": {
+   "form": "lush",
+   "size": 1.15,
+   "count": 90,
+   "shape": "pointed",
+   "wIn": 0.42,
+   "wOut": 0.5,
+   "cupIn": 1.5,
+   "cupOut": 1.0,
+   "liftIn": 88,
+   "liftOut": 8,
+   "liftPow": 0.9,
+   "drop": 0.05,
+   "curl": 0
+  },
+  "flower-gerbera": {
+   "form": "daisy",
+   "size": 1.25,
+   "rays": 30,
+   "disc": 0.32
+  },
+  "flower-king-protea": {
+   "form": "protea",
+   "size": 1.2
+  },
+  "flower-moon-orchid": {
+   "form": "orchid",
+   "size": 1.0,
+   "lip": "#c8336e"
+  },
+  "flower-bird-of-paradise": {
+   "form": "strelitzia",
+   "size": 1.1
+  },
+  "flower-lenten-rose": {
+   "form": "simple",
+   "size": 1.0,
+   "petals": 5,
+   "nod": 55,
+   "ruffle": 0.2
+  },
+  "flower-snapdragon": {
+   "form": "spike",
+   "size": 1.0,
+   "floret": "lip",
+   "florets": 12,
+   "length": 0.11,
+   "radius": 0.005
+  },
+  "flower-gladiolus": {
+   "form": "spike",
+   "size": 1.0,
+   "floret": "open",
+   "florets": 7,
+   "length": 0.15,
+   "radius": 0.004,
+   "oneSide": true
+  },
+  "flower-monkshood": {
+   "form": "spike",
+   "size": 1.0,
+   "floret": "hood",
+   "florets": 10,
+   "length": 0.11,
+   "radius": 0.006
+  },
+  "flower-canterbury-bells": {
+   "form": "bell",
+   "size": 1.1
+  },
+  "flower-fritillary": {
+   "form": "fritillary",
+   "size": 0.9
+  },
+  "flower-grape-hyacinth": {
+   "form": "spike",
+   "size": 0.7,
+   "floret": "urn",
+   "florets": 42,
+   "length": 0.05,
+   "radius": 0.006
+  },
+  "flower-pincushion-flower": {
+   "form": "scabiosa",
+   "size": 1.0
+  },
+  "flower-globe-thistle": {
+   "form": "globe",
+   "size": 1.0
+  },
+  "flower-sea-holly": {
+   "form": "seaholly",
+   "size": 0.9
+  },
+  "flower-purple-coneflower": {
+   "form": "coneflower",
+   "size": 1.1,
+   "rays": 15
+  },
+  "flower-peruvian-lily": {
+   "form": "lily",
+   "size": 0.75,
+   "wide": true,
+   "spots": true,
+   "petals": 6
+  },
+  "flower-clematis": {
+   "form": "simple",
+   "size": 1.2,
+   "petals": 6,
+   "flat": true,
+   "shape": "pointed",
+   "ruffle": 0.2
+  },
+  "flower-marigold": {
+   "form": "lush",
+   "size": 0.9,
+   "count": 100,
+   "shape": "round",
+   "wIn": 0.6,
+   "wOut": 0.7,
+   "cupIn": 1.0,
+   "cupOut": 0.5,
+   "liftIn": 85,
+   "liftOut": 14,
+   "drop": 0.1,
+   "notch": 0.8,
+   "curl": 0
+  },
+  "flower-buttercup": {
+   "form": "simple",
+   "size": 0.65,
+   "petals": 5
+  },
+  "flower-wallflower": {
+   "form": "cluster",
+   "size": 0.9,
+   "florets": 9,
+   "notch": 0
+  },
+  "flower-spring-crocus": {
+   "form": "tulip",
+   "size": 0.7,
+   "petals": 6
+  }
+ },
+ "_note": "Which 3D flower form each species uses. size scales the head. Colours still come from the photo analysis unless the user picks another petal colour.",
+ "palette": [
+  {
+   "name": "Blush pink",
+   "colour": "#e8a0b4",
+   "colour_2": "#fbe3ea"
+  },
+  {
+   "name": "Ivory white",
+   "colour": "#f3ede0",
+   "colour_2": "#fffaf0"
+  },
+  {
+   "name": "Coral",
+   "colour": "#f07c5c",
+   "colour_2": "#fcd3c0"
+  },
+  {
+   "name": "Deep scarlet",
+   "colour": "#a3122a",
+   "colour_2": "#e0485a"
+  },
+  {
+   "name": "Lilac",
+   "colour": "#b48ad8",
+   "colour_2": "#ecdcf7"
+  },
+  {
+   "name": "Butter yellow",
+   "colour": "#f2cf55",
+   "colour_2": "#fff3c4"
+  }
+ ]
+}

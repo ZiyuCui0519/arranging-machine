@@ -1,0 +1,730 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Flower shop</title>
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+               "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }
+</script>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0c0e; overflow: hidden; font: 13px Georgia, serif; color: #e9d3a8; }
+  #bar { position: fixed; top: 10px; left: 10px; display: flex; gap: 6px; z-index: 2; }
+  #bar a { padding: 5px 10px; border-radius: 14px; background: rgba(20,20,22,.75); color: #e9d3a8; text-decoration: none; font-style: italic; }
+  #bar a.on { background: #e9d3a8; color: #2a2318; }
+  #msg { position: fixed; bottom: 10px; left: 10px; opacity: .7; }
+</style></head>
+<body>
+<div id="bar"></div><div id="msg">building…</div>
+<script type="module">
+// The Arranging Machine — flower shop (style study). Left: flower stock (the 24 species).
+// Right: a wall of 12 lit niches for finished arrangements. Centre: the newest arrangement.
+// Back: the workbench. ?style=1..4 switches the look. Units: metres, Y up.
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { flowerHead, setFlowerForms, vaseMesh, setHeadCache } from "../flower3d.js";
+import { makeTextureCanvases } from "../textures.js";
+
+const Q = new URLSearchParams(location.search);
+const STYLE = +(Q.get("style") || 1);
+const NAMES = { 1: "Plaster & stone", 2: "Walnut shelves", 3: "Burgundy apothecary", 4: "Steel studio" };
+document.getElementById("bar").innerHTML = Object.entries(NAMES)
+  .map(([k, n]) => `<a href="?style=${k}" class="${+k === STYLE ? "on" : ""}">${k} · ${n}</a>`).join("");
+
+// ---------- renderer ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color("#0b0c0e");
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.35;
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.05, 50);
+const VIEWS = { 1: [[0.3, 1.6, 2.9], [-0.1, 1.15, -1.2]], 2: [[1.6, 1.45, 1.6], [-3.2, 1.45, -0.8]], 3: [[-1.4, 1.45, 1.2], [3.2, 1.35, -1.2]], 4: [[-2.4, 1.5, 2.9], [0.6, 1.2, -3.2]], 5: [[2.3, 1.35, -0.4], [-3.2, 1.35, -0.6]], 6: [[1.5, 1.3, 1.1], [0.2, 0.95, -0.6]], 7: [[-1.0, 1.45, 2.5], [3.1, 0.9, -0.9]], 8: [[2.7, 1.55, 2.0], [-1.4, 1.1, -3.2]], 9: [[1.3, 1.0, 0.9], [3.2, 0.55, -0.9]] }[+(Q.get("view") || 1)];
+camera.position.set(...VIEWS[0]);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(...VIEWS[1]);
+controls.update();
+addEventListener("resize", () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+
+// ---------- room size ----------
+const W = 6.4, D = 6.4, H = 3.6, T = 0.45;            // width, depth, height, wall thickness
+const X0 = -W / 2, X1 = W / 2, Z0 = -D / 2;        // left wall, right wall, back wall (front left open)
+
+// ---------- materials ----------
+const texCache = new Map();
+function texMat(kind, colour, rough = 0.8, repeat = [1, 1], extra = {}) {
+  const key = [kind, colour, rough, repeat, JSON.stringify(extra)].join("|");
+  if (texCache.has(key)) return texCache.get(key);
+  const cv = kind ? makeTextureCanvases(kind, colour, rough, 512) : null;
+  const t = (c, srgb) => { const x = new THREE.CanvasTexture(c); x.wrapS = x.wrapT = THREE.RepeatWrapping; x.repeat.set(...repeat); if (srgb) x.colorSpace = THREE.SRGBColorSpace; x.anisotropy = 8; return x; };
+  const m = cv
+    ? new THREE.MeshStandardMaterial({ map: t(cv.colour, true), roughnessMap: t(cv.roughness), bumpMap: t(cv.bump), bumpScale: 1.5, ...extra })
+    : new THREE.MeshStandardMaterial({ color: colour, roughness: rough, ...extra });
+  texCache.set(key, m);
+  return m;
+}
+function canvasTex(w, h, draw, repeat = [1, 1]) {
+  const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d"), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...repeat); t.anisotropy = 8; return t;
+}
+const tiles = (col, grout, nx, ny, jitter = 0.06) => (g, w, h) => {
+  g.fillStyle = grout; g.fillRect(0, 0, w, h);
+  const c = new THREE.Color(col);
+  for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
+    const k = 1 + (Math.random() - 0.5) * jitter * 2;
+    g.fillStyle = `rgb(${c.r * 255 * k | 0},${c.g * 255 * k | 0},${c.b * 255 * k | 0})`;
+    g.fillRect(i * w / nx + 2, j * h / ny + 2, w / nx - 4, h / ny - 4);
+  }
+};
+const checker = (a, b, n) => (g, w, h) => {
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { g.fillStyle = (i + j) % 2 ? a : b; g.fillRect(i * w / n, j * h / n, w / n, h / n); }
+  g.strokeStyle = "rgba(0,0,0,.12)"; for (let i = 0; i <= n; i++) { g.beginPath(); g.moveTo(i * w / n, 0); g.lineTo(i * w / n, h); g.moveTo(0, i * h / n); g.lineTo(w, i * h / n); g.stroke(); }
+};
+const glow = (colour, k = 1) => new THREE.MeshStandardMaterial({ color: "#000", emissive: colour, emissiveIntensity: k });
+const metal = (colour = "#b7babd", rough = 0.3) => new THREE.MeshStandardMaterial({ color: colour, metalness: 0.9, roughness: rough });
+const glass = new THREE.MeshPhysicalMaterial({ color: "#ffffff", roughness: 0.05, transmission: 0.95, thickness: 0.004, transparent: true, opacity: 0.25 });
+const STEM = new THREE.MeshStandardMaterial({ color: "#5f8f4e", roughness: 0.75 });
+
+// ---------- geometry helpers ----------
+function box(w, h, d, mat, x, y, z, parent = scene, round = 0) {
+  const geo = round ? new RoundedBoxGeometry(w, h, d, 3, round) : new THREE.BoxGeometry(w, h, d);
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m;
+}
+function cyl(rTop, rBot, h, mat, x, y, z, parent = scene, seg = 32, open = false) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, h, seg, 1, open), mat);
+  m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m;
+}
+// A wall along local X (length L, height H) with rectangular recesses cut into it.
+// holes: [{u0,u1,v0,v1}] in metres; returns a group whose local +Z is the room side.
+function wall(L, Hh, thick, mat, holes = [], lining = mat, depth = thick - 0.04) {
+  const g = new THREE.Group();
+  const rows = [...new Set(holes.map((h) => `${h.v0},${h.v1}`))].map((s) => s.split(",").map(Number)).sort((a, b) => a[0] - b[0]);
+  let v = 0;
+  const strip = (a, b) => { if (b - a > 1e-4) box(L, b - a, thick, mat, L / 2, (a + b) / 2, -thick / 2, g); };
+  for (const [v0, v1] of rows) {
+    strip(v, v0);
+    const hs = holes.filter((h) => h.v0 === v0 && h.v1 === v1).sort((a, b) => a.u0 - b.u0);
+    let u = 0;
+    for (const h of hs) {
+      if (h.u0 - u > 1e-4) box(h.u0 - u, v1 - v0, thick, mat, (u + h.u0) / 2, (v0 + v1) / 2, -thick / 2, g);
+      // recess: back, top, bottom, sides
+      const w = h.u1 - h.u0, hh = v1 - v0, cx = (h.u0 + h.u1) / 2, cy = (v0 + v1) / 2;
+      box(w, hh, 0.02, lining, cx, cy, -depth - 0.01, g);
+      box(w, 0.02, depth, lining, cx, v1 - 0.01, -depth / 2, g);
+      box(w, 0.02, depth, lining, cx, v0 + 0.01, -depth / 2, g);
+      box(0.02, hh, depth, lining, h.u0 + 0.01, cy, -depth / 2, g);
+      box(0.02, hh, depth, lining, h.u1 - 0.01, cy, -depth / 2, g);
+      u = h.u1;
+    }
+    if (L - u > 1e-4) box(L - u, v1 - v0, thick, mat, (u + L) / 2, (v0 + v1) / 2, -thick / 2, g);
+    v = v1;
+  }
+  strip(v, Hh);
+  return g;
+}
+// place a wall group: "left" faces +X at x=X0, "right" faces -X at x=X1, "back" faces +Z at z=Z0; u runs from the back corner
+function mount(g, side) {
+  if (side === "back") g.position.set(X0, 0, Z0);
+  if (side === "right") { g.rotation.y = -Math.PI / 2; g.position.set(X1, 0, Z0); }
+  if (side === "left") { g.rotation.y = -Math.PI / 2; g.scale.z = -1; g.position.set(X0, 0, Z0); }   // mirrored so u still runs from the back
+  scene.add(g); return g;
+}
+// wall coordinate (u along wall from back corner, v height, w distance into the room) -> world
+function at(side, u, v, w = 0) {
+  if (side === "left") return new THREE.Vector3(X0 + w, v, Z0 + u);
+  if (side === "right") return new THREE.Vector3(X1 - w, v, Z0 + u);
+  return new THREE.Vector3(X0 + u, v, Z0 + w);
+}
+
+// ---------- flowers ----------
+let rand = (() => { let s = 12345; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
+const pick = (a) => a[Math.floor(rand() * a.length)];
+function stem(id, params, base, tip, scale, parent) {
+  const mid = base.clone().lerp(tip, 0.5); mid.y += 0.04;
+  const curve = new THREE.QuadraticBezierCurve3(base, mid, tip);
+  const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 16, 0.0028, 5, false), STEM);
+  tube.castShadow = true; parent.add(tube);
+  const head = flowerHead({ photo: true, ...params, open: 1 }, scale, id);
+  head.traverse((o) => { if (o.isMesh) { o.castShadow = true; } });
+  head.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), curve.getTangent(1).normalize());
+  head.position.copy(tip); parent.add(head);
+}
+// a bunch of one species standing in a container whose mouth is at height h (radius r)
+function bunch(sp, parent, h, r, n = 6) {
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + rand(), d = r * 0.35 * rand();
+    const base = new THREE.Vector3(Math.cos(a) * d, h * 0.3, Math.sin(a) * d);
+    const tilt = 0.08 + rand() * 0.3, len = 0.2 + rand() * 0.14;
+    const tip = new THREE.Vector3(Math.cos(a) * Math.sin(tilt) * len, h + Math.cos(tilt) * len, Math.sin(a) * Math.sin(tilt) * len);
+    stem(sp.id, sp.params, base, tip, 1.5, parent);
+  }
+}
+// a finished arrangement: one of the site's vases with a loose mix of flowers
+function bouquet(species, vases, parent, scale = 1, count = 0) {
+  const g = new THREE.Group(); parent.add(g);
+  const v = pick(vases);
+  const vz = new THREE.Group(); vz.rotation.x = -Math.PI / 2; vz.add(vaseMesh(v)); g.add(vz);
+  vz.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  const neck = v.profile[v.profile.length - 1][1];
+  const kinds = [pick(species), pick(species), pick(species)];
+  const n = count || 9 + Math.floor(rand() * 5);
+  for (let i = 0; i < n; i++) {
+    const sp = kinds[i % 3];
+    const a = rand() * Math.PI * 2, tilt = i === 0 ? 0.05 : 0.25 + rand() * 0.55, len = (i === 0 ? 0.3 : 0.17 + rand() * 0.11);
+    const base = new THREE.Vector3(0, neck * 0.5, 0);
+    const tip = new THREE.Vector3(Math.cos(a) * Math.sin(tilt) * len, neck + Math.cos(tilt) * len, Math.sin(a) * Math.sin(tilt) * len);
+    stem(sp.id, sp.params, base, tip, 1.6, g);
+  }
+  g.scale.setScalar(scale);
+  return g;
+}
+function card(parent, x, y, z, rotY, text) {
+  const t = canvasTex(256, 96, (g, w, h) => { g.fillStyle = "#f4efe6"; g.fillRect(0, 0, w, h); g.fillStyle = "#3a3128"; g.font = "italic 26px Georgia"; g.fillText(text, 14, 40); g.font = "16px Georgia"; g.fillStyle = "#8a7d6a"; g.fillText("Arranging Machine", 14, 72); });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.06), new THREE.MeshStandardMaterial({ map: t, roughness: 0.9 }));
+  m.position.set(x, y, z); m.rotation.y = rotY; parent.add(m);
+}
+
+// ---------- styles ----------
+const S = {
+  1: { // plaster & stone (Japanese gallery): plaster walls, timber beams, clerestory windows, basalt blocks
+    wall: texMat("plaster", "#b8b1a5", 0.92, [3, 2]), lining: glow("#ffcf8a", 0.0),
+    niche: texMat("plaster", "#d8c4a0", 0.9, [1, 1]),
+    floor: new THREE.MeshStandardMaterial({ roughness: 0.6, map: canvasTex(1024, 1024, (g, w, h) => {
+      g.fillStyle = "#6e665b"; g.fillRect(0, 0, w, h);
+      const rows = 8, cols = 4, th = h / rows, tw = w / cols;
+      for (let j = 0; j < rows; j++) for (let i = -1; i < cols; i++) {
+        const x = i * tw + (j % 2) * tw / 2, k = 0.9 + Math.random() * 0.14;
+        g.fillStyle = `rgb(${158 * k | 0},${148 * k | 0},${134 * k | 0})`; g.fillRect(x + 2, j * th + 2, tw - 4, th - 4);
+        for (let n = 0; n < 160; n++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? "90,82,72" : "200,192,178"},0.18)`; g.fillRect(x + Math.random() * tw, j * th + Math.random() * th, 2 + Math.random() * 5, 1 + Math.random() * 2); }
+      }
+    }, [2.6, 2.6]) }),
+    ceiling: texMat("wood", "#b48a5e", 0.7, [3, 3]),
+  },
+  2: { // walnut shelves, limewash walls, terracotta band, track lights
+    wall: texMat("plaster", "#d9ccb8", 0.95, [3, 2]), niche: texMat("wood", "#5a3a24", 0.6, [1, 1]),
+    floor: texMat("concrete", "#c8c1b5", 0.55, [4, 4]), ceiling: texMat("plaster", "#d2c6b4", 0.95, [3, 3]),
+  },
+  3: { // burgundy tiles, chequered floor, dark wood, enamel pendants
+    wall: new THREE.MeshStandardMaterial({ map: canvasTex(512, 512, tiles("#7b3036", "#5e2328", 4, 4), [7, 3.6]), roughness: 0.45 }),
+    niche: texMat("wood", "#4a2e1e", 0.55, [1, 1]),
+    floor: new THREE.MeshStandardMaterial({ map: canvasTex(512, 512, checker("#cfc6b4", "#8f8574", 8), [3.5, 3.5]), roughness: 0.5 }),
+    ceiling: texMat("concrete", "#3a3632", 0.8, [3, 3]),
+  },
+  4: { // steel studio: concrete, light ceiling, stainless, glass coolers
+    wall: texMat("concrete", "#8f908e", 0.85, [3, 2]), niche: metal("#c3c6c8", 0.25),
+    floor: new THREE.MeshStandardMaterial({ color: "#b9b9b6", roughness: 0.25, metalness: 0.0 }),
+    ceiling: texMat("concrete", "#9a9b99", 0.85, [3, 3]),
+  },
+}[STYLE];
+
+async function build() {
+  const forms = (await (await fetch("/data/flower_forms.json")).json()).forms;
+  setFlowerForms(forms); setHeadCache(true);
+  const items = (await (await fetch("/api/catalogue")).json()).items;
+  const species = Object.keys(forms).map((id) => items.find((x) => x.id === id)).filter(Boolean);
+  const vases = (await (await fetch("/data/vases.json")).json()).vases.filter((v) => !["compote", "suiban"].includes(v.id));
+
+  // shell: floor, ceiling, back wall, left wall, right wall with 12 niches
+  box(W + 2 * T, 0.1, D, S.floor, 0, -0.05, Z0 + D / 2);
+  box(W + 2 * T, 0.1, D, S.ceiling, 0, H + 0.05, Z0 + D / 2).castShadow = false;
+  const nicheHoles = [];
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++)
+    nicheHoles.push(STYLE === 1
+      ? { u0: 0.55 + c * 0.95, u1: 0.55 + c * 0.95 + 0.72, v0: 1.0 + r * 0.82, v1: 1.0 + r * 0.82 + 0.7 }
+      : { u0: 0.55 + c * 0.95, u1: 0.55 + c * 0.95 + 0.72, v0: 0.55 + r * 0.92, v1: 0.55 + r * 0.92 + 0.74 });
+  mount(wall(D, H, T, S.wall, nicheHoles, S.niche), "right");
+  const work = [];
+  nicheHoles.forEach((h, i) => {
+    const p = at("right", (h.u0 + h.u1) / 2, h.v0 + 0.02, -0.2);
+    const g = new THREE.Group(); g.position.copy(p); scene.add(g);
+    bouquet(species, vases, g, 0.9);
+    const l = new THREE.PointLight("#ffe2b8", 0.5, 1.1, 2); l.position.set(p.x, h.v1 - 0.06, p.z); scene.add(l);
+    box(0.5, 0.012, 0.02, glow("#ffe9c8", 3), p.x - 0.02, h.v1 - 0.025, p.z, scene);   // hidden LED strip
+    card(scene, X1 - 0.005, h.v0 - 0.05, p.z, -Math.PI / 2, ["a farewell to a friend", "for my mother", "first snow", "an apology"][i % 4]);
+    work.push(g);
+  });
+
+  const bounce = new THREE.DirectionalLight({ 1: "#e8dccb", 2: "#efe2cf", 3: "#c9a79a", 4: "#f1f2f2" }[STYLE], 0.9);   // light bounced up from the floor onto the ceiling
+  bounce.position.set(0, -5, 1); scene.add(bounce);
+  scene.environmentIntensity = STYLE === 4 ? 1.0 : 0.45;
+  if (STYLE === 1) { bounce.intensity = 0.3; renderer.toneMappingExposure = 0.78; }
+  if (STYLE === 1) style1(species, vases);
+  if (STYLE === 2) style2(species, vases);
+  if (STYLE === 3) style3(species, vases);
+  if (STYLE === 4) style4(species, vases);
+  document.getElementById("msg").textContent = `${NAMES[STYLE]} · drag to look around`;
+  document.title = "ready";
+}
+
+// stock helper: 24 containers in rows along the left wall
+function stockRows(species, rows, make) {
+  let k = 0;
+  rows.forEach(({ u0, u1, y, w, n }) => {
+    for (let i = 0; i < n && k < species.length; i++, k++) {
+      const p = at("left", u0 + (u1 - u0) * (i + 0.5) / n, y, w);
+      const g = new THREE.Group(); g.position.copy(p); scene.add(g);
+      make(g, species[k], i);
+    }
+  });
+}
+
+function style1(species, vases) {
+  // Inspired by Komonokaen (Tatsuya Kawamoto + Associates): stacked timber beams, rough stone,
+  // full-height glazing onto a gravel garden, a warmly lit recess of flowers, basalt blocks.
+  scene.background = canvasTex(4, 256, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, "#2c3f5e"); gr.addColorStop(0.55, "#6f86a3"); gr.addColorStop(1, "#c9b9a4"); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
+  scene.background.wrapS = THREE.ClampToEdgeWrapping;
+  const plaster = texMat("plaster", "#b3aa9c", 0.93, [3, 2]);
+  // left wall: one long recess, warmly lit, three glass shelves of glass cylinders; clerestory above
+  const hole = { u0: 0.5, u1: 4.7, v0: 0.7, v1: 2.4 };
+  mount(wall(D, H, T, plaster, [hole, { u0: 0.3, u1: D - 0.3, v0: 2.95, v1: 3.4 }], texMat("plaster", "#c9ac80", 0.9), T - 0.05), "left");
+  box(0.02, 1.7, 4.2, new THREE.MeshStandardMaterial({ color: "#d9b07a", emissive: "#ffb460", emissiveIntensity: 0.45, roughness: 0.9 }), X0 - T + 0.06, 1.55, Z0 + 2.6);
+  box(0.02, 0.45, D - 0.6, glow("#cfdceb", 1.4), X0 - T + 0.08, 3.175, Z0 + D / 2);
+  for (const y of [1.25, 1.8]) box(T - 0.1, 0.012, 4.2, glass, X0 - (T - 0.1) / 2 + 0.02, y, Z0 + 2.6);
+  for (let i = 0; i < 6; i++) { const l = new THREE.PointLight("#ffc07a", 2.4, 2.4, 2); l.position.set(X0 - 0.12, 2.3, Z0 + 0.8 + i * 0.75); scene.add(l); }
+  stockRows(species, [{ u0: 0.6, u1: 4.6, y: 0.7, w: -0.2, n: 8 }, { u0: 0.6, u1: 4.6, y: 1.26, w: -0.2, n: 8 }, { u0: 0.6, u1: 4.6, y: 1.81, w: -0.2, n: 8 }],
+    (g, sp) => { cyl(0.06, 0.06, 0.22, glass, 0, 0.11, 0, g, 24, true); bunch(sp, g, 0.22, 0.06, 5); });
+
+  // back: full-height glass to a gravel garden, timber mullions, a band of plaster above
+  box(W, 0.6, T, plaster, 0, H - 0.3, Z0 - T / 2);
+  const oak = texMat("wood", "#9b7350", 0.65, [1, 3]);
+  for (let i = 0; i <= 6; i++) box(0.09, H - 0.6, 0.14, oak, X0 + i * W / 6, (H - 0.6) / 2, Z0 - 0.07);
+  box(W, 0.08, 0.14, oak, 0, 0.04, Z0 - 0.07);
+  const pane = new THREE.MeshStandardMaterial({ color: "#dfe9ee", transparent: true, opacity: 0.08, roughness: 0.02, metalness: 0.0 });
+  box(W, H - 0.6, 0.012, pane, 0, (H - 0.6) / 2, Z0 - 0.1).castShadow = false;
+  // garden
+  box(14, 0.05, 8, texMat("speckle", "#9a958c", 0.95, [10, 6]), 0, -0.02, Z0 - 4.2);
+  const r = (() => { let s = 99; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
+  const stoneM = texMat("stone", "#5d5a55", 0.9);
+  for (let i = 0; i < 14; i++) { const st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.15 + r() * 0.25, 1), stoneM); st.position.set(-5 + r() * 10, 0.05, Z0 - 1.2 - r() * 5); st.scale.y = 0.5; st.castShadow = st.receiveShadow = true; scene.add(st); }
+  const leafMs = ["#4f6b3b", "#6b8a4c", "#3f5a33", "#7c9a5a"].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, flatShading: true }));
+  const trunkM = new THREE.MeshStandardMaterial({ color: "#3b2f26", roughness: 0.9 });
+  for (let i = 0; i < 7; i++) {
+    const x = -4.5 + i * 1.5 + r() * 0.6, z = Z0 - 1.6 - r() * 4, h = 2.2 + r() * 2.4;
+    const lean = (r() - 0.5) * 0.25;
+    const trunk = cyl(0.03, 0.06, h, trunkM, x, h / 2, z); trunk.rotation.z = lean;
+    for (let k = 0; k < 34; k++) {
+      const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.12 + r() * 0.16, 0), leafMs[k % 4]);
+      const a2 = r() * Math.PI * 2, rr = Math.sqrt(r()) * (0.6 + h * 0.12);
+      b.position.set(x - lean * h + Math.cos(a2) * rr, h - 0.5 + r() * 1.0, z + Math.sin(a2) * rr);
+      b.rotation.set(r() * 3, r() * 3, r() * 3); b.castShadow = true; scene.add(b);
+    }
+  }
+  // wildflower meadow under the trees: tall grasses with airy stems and small flowers at many heights
+  meadow(r, -6, 6, Z0 - 0.55, Z0 - 6.5);
+  // front wall with a glazed entrance door
+  const front = wall(W, H, T, plaster, [{ u0: 2.6, u1: 3.8, v0: 0, v1: 2.45 }], oak, 0.12);
+  front.rotation.y = Math.PI; front.position.set(X1, 0, Z0 + D); scene.add(front);
+  box(1.2, 2.45, 0.012, pane, X1 - 3.2, 1.225, Z0 + D + 0.06).castShadow = false;
+  for (const dx of [-0.6, 0.6]) box(0.06, 2.45, 0.1, oak, X1 - 3.2 + dx, 1.225, Z0 + D + 0.04);
+  // ceiling: exposed "stacked" beams (three timbers per beam, joints staggered)
+  for (let i = 0; i < 6; i++) {
+    const x = X0 + 0.55 + i * 1.06;
+    for (let k = 0; k < 3; k++) {
+      const segs = [[0, 2.6], [2.6, 5.2], [5.2, D]].map(([a, b2]) => [a + (k === 1 ? 1.3 : 0), b2 + (k === 1 ? 1.3 : 0)]);
+      for (const [a, b2] of segs) { const len = Math.min(b2, D) - a; if (len > 0.1) box(0.14, 0.13, len - 0.01, texMat("wood", "#b38a5f", 0.7, [1, 3]), x, H - 0.065 - k * 0.135, Z0 + a + len / 2); }
+    }
+  }
+  box(W, 0.02, D, texMat("wood", "#c29a6c", 0.75, [4, 4]), 0, H - 0.005, Z0 + D / 2);   // board ceiling
+
+  // light: low daylight through the glass + soft sky
+  const sun = new THREE.DirectionalLight("#ffd2a0", 1.1); sun.position.set(-3, 2.2, -8); sun.target.position.set(0.5, 0, 0.5); sun.castShadow = true;
+  Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 0.5, far: 25 }); sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0005; sun.shadow.radius = 4;
+  scene.add(sun, sun.target, new THREE.HemisphereLight("#b9c7da", "#4a3c30", 0.45));
+  const skyFill = new THREE.DirectionalLight("#9fb4cf", 0.5); skyFill.position.set(0, 2, -6); scene.add(skyFill);
+
+  // rough basalt boulders (split stone, flat-ish tops) and tall branches in clear glass vases
+  // centre: an oval table (steel top, two white concrete blades) standing in a bed of gravel,
+  // crowded with glass cylinders of single species, the newest arrangement in the middle
+  const TX = 0.25, TZ = -0.55;
+  const gravel = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.025, 64), texMat("speckle", "#a7aaa8", 0.95, [3, 3]));
+  gravel.scale.set(1.45, 1, 1.0); gravel.position.set(TX, 0.012, TZ); gravel.receiveShadow = true; scene.add(gravel);
+  for (let i = 0; i < 160; i++) { const a2 = r() * Math.PI * 2, rr = Math.sqrt(r()); const pb = new THREE.Mesh(new THREE.DodecahedronGeometry(0.012 + r() * 0.012, 0), texMat("speckle", "#9da09e", 0.9)); pb.position.set(TX + Math.cos(a2) * rr * 1.4, 0.028, TZ + Math.sin(a2) * rr * 0.95); pb.rotation.set(r() * 3, r() * 3, r() * 3); scene.add(pb); }
+  stoneSlab(1.1, 0.72, 0.07, TX, 0.815, TZ, 61);
+  const concrete = texMat("concrete", "#e4e0d8", 0.95);
+  for (const [dx, rot] of [[-0.42, 0.35], [0.5, -0.25]]) { const leg = box(0.16, 0.84, 0.62, concrete, TX + dx, 0.42, TZ, scene, 0.01); leg.rotation.y = rot; }
+  const g = new THREE.Group(); g.position.set(TX, 0.885, TZ); scene.add(g); layeredBouquet(species, g);
+  const spot = new THREE.SpotLight("#ffe0b8", 16, 5, 0.42, 0.7, 2); spot.position.set(TX, H - 0.3, TZ + 0.3); spot.target.position.set(TX, 0.85, TZ); spot.castShadow = true; scene.add(spot, spot.target);
+  // a big glazed pot with trailing fern on the gravel
+  branchVase(TX - 1.05, TZ + 0.45, 0.42, 0.13, 1.5, { leaf: "#7a9a55", bloom: null, density: 0.4, stems: 3, small: 0.8 });   // clear glass cylinder
+  // left group: a wide low boulder with two little buckets, a taller one behind, white blossom branches
+  const lt = rock(1.25, 0.5, 0.8, 11, -1.85, 1.0, -0.2);
+  rock(0.6, 0.78, 0.55, 17, -2.55, 0.35, 0.4);
+  for (const [dx, sp] of [[-0.3, species[0]], [0.15, species[5]]]) {
+    const b = new THREE.Group(); b.position.set(-1.85 + dx, lt, 1.0); scene.add(b);
+    box(0.26, 0.09, 0.16, texMat("wood", "#2b2420", 0.6), 0, 0.045, 0, b); bunch(sp, b, 0.08, 0.1, 7);
+  }
+  branchVase(-2.9, 1.15, 0.62, 0.11, 2.1, { leaf: "#7d9a52", bloom: "#f4f1e8", density: 1 });
+  // right side: a stepped travertine ledge (vertical tiles) with glass vases along the wall,
+  // and pedestals of rough white limestone stacked on charred timber blocks
+  const travMap = canvasTex(1024, 512, (g2, w, h) => {
+    const n = 40, tw = w / n;
+    for (let i = 0; i < n; i++) {
+      const k = 0.95 + Math.random() * 0.08, base = [226 * k, 213 * k, 190 * k];
+      g2.fillStyle = `rgb(${base.map((v) => v | 0)})`; g2.fillRect(i * tw, 0, tw, h);
+      for (let j = 0; j < 14; j++) {                         // travertine veins run along each strip
+        const x = i * tw + Math.random() * tw, d = 0.82 + Math.random() * 0.12;
+        g2.strokeStyle = `rgba(${base.map((v) => (v * d) | 0)},${0.35 + Math.random() * 0.4})`; g2.lineWidth = 0.6 + Math.random() * 1.6;
+        g2.beginPath(); g2.moveTo(x, 0); g2.bezierCurveTo(x + (Math.random() - 0.5) * 4, h * 0.3, x + (Math.random() - 0.5) * 4, h * 0.7, x + (Math.random() - 0.5) * 3, h); g2.stroke();
+      }
+      for (let j = 0; j < 30; j++) { g2.fillStyle = "rgba(150,138,118,0.35)"; g2.fillRect(i * tw + Math.random() * tw, Math.random() * h, 1 + Math.random() * 2, 2 + Math.random() * 6); }   // pores
+      g2.fillStyle = "rgba(160,150,132,0.9)"; g2.fillRect(i * tw, 0, 1.2, h);              // thin joint
+    }
+    g2.fillStyle = "rgba(160,150,132,0.9)"; g2.fillRect(0, h / 2, w, 1.2);              // one staggered horizontal joint
+  }, [2.3, 1]);
+  const trav = new THREE.MeshStandardMaterial({ map: travMap, roughness: 0.78 });
+  // the ledge is left empty: newly generated arrangements will stand here
+  const limeL = { dark: "#cfc8b8", weather: "#f0ebe0", rust: "#bfb29a" };
+  for (let i = 0; i < 4; i++) {
+    const z = Z0 + 0.45 + 1.15 * (i + 0.5);
+    rock(1.14, 0.8, 0.3, 70 + i, X1 - 0.15, z, Math.PI / 2, 0, limeL, 0.35);    // back, higher step
+    rock(1.14, 0.45, 0.3, 80 + i, X1 - 0.45, z, Math.PI / 2, 0, limeL, 0.35);   // front, lower step
+  }
+  const lime = { dark: "#cfc8b8", weather: "#f0ebe0", rust: "#bfb29a" };
+  const charred = texMat("wood", "#4a3a2e", 0.8, [1, 1]);
+  const stackA = [1.95, 0.95], stackB = [2.35, 1.75];
+  box(0.85, 0.3, 0.55, charred, stackA[0], 0.15, stackA[1]);
+  const hA = 0.3 + rock(1.0, 0.28, 0.66, 41, stackA[0], stackA[1], 0.05, 0.3, lime);
+  box(0.7, 0.24, 0.5, charred, stackB[0], 0.32, stackB[1]);
+  rock(0.8, 0.2, 0.55, 47, stackB[0], stackB[1], -0.1, 0, lime);
+  const hB = 0.2 + 0.24 + rock(0.9, 0.26, 0.62, 53, stackB[0], stackB[1], 0.08, 0.44, lime);
+  for (const [st, h, k] of [[stackA, hA, 2], [stackB, hB, 11]]) for (let j = 0; j < 2; j++) {
+    const v = new THREE.Group(); v.position.set(st[0] + (j - 0.5) * 0.3, h, st[1]); scene.add(v);
+    cyl(0.055, 0.055, 0.2, glass, 0, 0.1, 0, v, 24, true); bunch(species[(k + j * 4) % species.length], v, 0.2, 0.055, 6);
+  }
+  // rough stone bar with a timber top in front of the glass
+  const stoneMs = ["#5a564f", "#6b665d", "#4b4843", "#77706a"].map((c) => texMat("stone", c, 0.92));
+  let y = 0;
+  for (let j = 0; y < 0.84; j++) {
+    const hh = Math.min(0.12 + r() * 0.12, 0.86 - y); let x = -1.6;
+    while (x < 1.2) {
+      const ww = Math.min(0.18 + r() * 0.28, 1.2 - x);
+      const st = box(ww - 0.012, hh - 0.012, 0.48 + r() * 0.08, stoneMs[Math.floor(r() * 4)], x + ww / 2, y + hh / 2, Z0 + 0.75 + (r() - 0.5) * 0.04, scene, 0.035);
+      st.rotation.y = (r() - 0.5) * 0.05;
+      x += ww;
+    }
+    y += hh;
+  }
+  box(2.9, 0.06, 0.62, texMat("wood", "#a87d55", 0.6, [3, 1]), -0.2, 0.89, Z0 + 0.75, scene, 0.01);
+}
+
+
+
+// ---------- a layered arrangement (low dense focal flowers, mid fillers, tall airy spires, trailing tulips) ----------
+function layeredBouquet(species, parent) {
+  const byId = Object.fromEntries(species.map((sp) => [sp.id, sp]));
+  const sp = (id) => byId[id] || species[0];
+  const g = new THREE.Group(); parent.add(g);
+  // stoneware urn
+  const pts = [[0, 0], [0.07, 0], [0.1, 0.04], [0.125, 0.12], [0.12, 0.2], [0.09, 0.26], [0.075, 0.28], [0.08, 0.29]].map(([x, y]) => new THREE.Vector2(x, y));
+  const urn = new THREE.Mesh(new THREE.LatheGeometry(pts, 48), texMat("travertine", "#d9d3c6", 0.9));
+  urn.castShadow = true; g.add(urn);
+  const mouth = 0.29, R = (() => { let s = 11; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
+  // soft pink / blush / butter-yellow palette like the reference arrangement
+  const PAL = { "flower-rose": ["#f27f9c", "#f9b3c3"], "flower-camellia": ["#ec7f98", "#f6b6c4"], "flower-carnation": ["#f3c3cc", "#fbe3e6"],
+    "flower-sweet-pea": ["#f4c9d2", "#fde9ec"], "flower-japanese-anemone": ["#f2b6c6", "#fbe0e7"], "flower-pink-primrose": ["#f6d3da", "#fff0f2"], "flower-magnolia": ["#f2eba2", "#fbf7d6"] };
+  const put = (id, a, tilt, len, scale = 1.7, droop = 0) => {
+    const base = new THREE.Vector3(0, mouth * 0.6, 0);
+    const tip = new THREE.Vector3(Math.cos(a) * Math.sin(tilt) * len, mouth + Math.cos(tilt) * len - droop, Math.sin(a) * Math.sin(tilt) * len);
+    const c = PAL[id];
+    stem(id, c ? { ...sp(id).params, colour: c[0], colour_2: c[1], photo: false } : sp(id).params, base, tip, scale, g);
+  };
+  // 1. focal mass: roses / camellias / carnations packed low around the rim
+  const focal = ["flower-rose", "flower-camellia", "flower-rose", "flower-carnation"];
+  for (let i = 0; i < 7; i++) put(focal[i % 4], (i / 7) * Math.PI * 2 + R() * 0.3, 0.55 + R() * 0.5, 0.08 + R() * 0.07, 2.1);
+  for (let i = 0; i < 2; i++) put(focal[i % 4], R() * 6.28, R() * 0.3, 0.12 + R() * 0.05, 2.2);
+  // 2. mid fillers: sweet peas and anemones a little higher
+  for (let i = 0; i < 4; i++) put(i % 2 ? "flower-sweet-pea" : "flower-japanese-anemone", R() * 6.28, 0.35 + R() * 0.45, 0.2 + R() * 0.1, 1.8);
+  // 3. tall airy stems: long bare stalks with small heads (nerine-like) and spires (snapdragon-like)
+  for (let i = 0; i < 4; i++) put("flower-pink-primrose", R() * 6.28, 0.1 + R() * 0.3, 0.5 + R() * 0.25, 1.3);
+  const spireM = new THREE.MeshStandardMaterial({ color: "#f1d9d2", roughness: 0.6 }), budM = new THREE.MeshStandardMaterial({ color: "#8fae6a", roughness: 0.7 });
+  for (let i = 0; i < 2; i++) {
+    const a = R() * 6.28, tilt = 0.3 + R() * 0.35, len = 0.38 + R() * 0.12;
+    const dir = new THREE.Vector3(Math.cos(a) * Math.sin(tilt), Math.cos(tilt), Math.sin(a) * Math.sin(tilt));
+    const base = new THREE.Vector3(0, mouth, 0);
+    const st = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.004, len, 5), STEM);
+    st.position.copy(base).addScaledVector(dir, len / 2); st.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir); g.add(st);
+    for (let k = 0; k < 12; k++) {
+      const t = 0.45 + k / 12 * 0.55, p = base.clone().addScaledVector(dir, len * t);
+      const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.012 * (1.2 - t * 0.5), 1), k > 9 ? budM : spireM);
+      const off = new THREE.Vector3(Math.cos(k * 2.4), 0, Math.sin(k * 2.4)).multiplyScalar(0.012); b.position.copy(p).add(off); b.castShadow = true; g.add(b);
+    }
+  }
+  // 4. a few long tulip-like stems leaning out and drooping past the rim
+  for (let i = 0; i < 3; i++) put("flower-magnolia", (i / 3) * 6.28 + 0.4, 0.9 + R() * 0.45, 0.24 + R() * 0.14, 0.75, 0.04 + R() * 0.08);
+  // 5. broad heart-shaped leaves (anthurium-like) tucked in
+  const leafM = new THREE.MeshStandardMaterial({ color: "#e6e8a6", roughness: 0.45, side: THREE.DoubleSide });
+  const heart = new THREE.Shape(); heart.moveTo(0, 0); heart.bezierCurveTo(0.05, 0.02, 0.06, 0.08, 0, 0.11); heart.bezierCurveTo(-0.06, 0.08, -0.05, 0.02, 0, 0);
+  for (let i = 0; i < 2; i++) {
+    const l = new THREE.Mesh(new THREE.ShapeGeometry(heart, 10), leafM); const a = i * 2.1 + 0.5;
+    l.position.set(Math.cos(a) * 0.13, mouth + 0.1 + i * 0.07, Math.sin(a) * 0.13); l.rotation.set(-0.6, -a + Math.PI / 2, 0.3); l.castShadow = true; g.add(l);
+  }
+  g.scale.setScalar(1.5);
+  return g;
+}
+// ---------- wildflower meadow ----------
+function meadow(r, x0, x1, z0, z1) {
+  const grassM = new THREE.MeshStandardMaterial({ color: "#7d8f56", roughness: 0.85, side: THREE.DoubleSide });
+  const stemM = new THREE.MeshStandardMaterial({ color: "#6f8048", roughness: 0.8 });
+  const blade = new THREE.PlaneGeometry(0.012, 1, 1, 4); blade.translate(0, 0.5, 0);
+  { const pos = blade.attributes.position; for (let i = 0; i < pos.count; i++) { const y = pos.getY(i); pos.setX(i, pos.getX(i) * (1 - y)); pos.setZ(i, y * y * 0.12); } }
+  const N = 5200, grass = new THREE.InstancedMesh(blade, grassM, N), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color();
+  for (let i = 0; i < N; i++) {
+    e.set((r() - 0.5) * 0.35, r() * Math.PI * 2, (r() - 0.5) * 0.35); q.setFromEuler(e);
+    const h = 0.35 + Math.pow(r(), 1.5) * 0.75;
+    m.compose(new THREE.Vector3(x0 + r() * (x1 - x0), 0, z0 + r() * (z1 - z0)), q, new THREE.Vector3(1, h, 1)); grass.setMatrixAt(i, m);
+    c.set(["#7d8f56", "#93a368", "#6a7d48", "#a8ab78"][i % 4]); grass.setColorAt(i, c);
+  }
+  scene.add(grass);
+  // flowering stems: thin stalks with a small head (daisy disc, ball, or spike) at the top
+  const cols = ["#e8a93c", "#f0c24a", "#e07a3e", "#6f86c4", "#a7b7e0", "#e9a0a8", "#f4f0e6", "#c0567a", "#d8c35a"];
+  const stalk = new THREE.CylinderGeometry(0.0025, 0.004, 1, 4); stalk.translate(0, 0.5, 0);
+  const disc = new THREE.CylinderGeometry(0.028, 0.018, 0.012, 9);
+  const ball = new THREE.IcosahedronGeometry(0.022, 0);
+  const S2 = 1300, stalks = new THREE.InstancedMesh(stalk, stemM, S2);
+  const heads = cols.map((col) => ({ col, d: [], b: [] }));
+  for (let i = 0; i < S2; i++) {
+    const x = x0 + r() * (x1 - x0), z = z0 + r() * (z1 - z0), h = 0.45 + Math.pow(r(), 1.2) * 0.85;
+    const lx = (r() - 0.5) * 0.12, lz = (r() - 0.5) * 0.12;
+    e.set(lz, 0, -lx); q.setFromEuler(e);
+    m.compose(new THREE.Vector3(x, 0, z), q, new THREE.Vector3(1, h, 1)); stalks.setMatrixAt(i, m);
+    const top = new THREE.Vector3(0, h, 0).applyQuaternion(q).add(new THREE.Vector3(x, 0, z));
+    const hd = heads[Math.floor(r() * cols.length)];
+    if (r() < 0.55) hd.d.push(top); else { hd.b.push(top); if (r() < 0.5) hd.b.push(top.clone().add(new THREE.Vector3(0, -0.04, 0))); }
+  }
+  scene.add(stalks);
+  for (const hd of heads) {
+    const mat = new THREE.MeshStandardMaterial({ color: hd.col, roughness: 0.6 });
+    for (const [geo, list] of [[disc, hd.d], [ball, hd.b]]) {
+      if (!list.length) continue;
+      const im = new THREE.InstancedMesh(geo, mat, list.length);
+      list.forEach((p, i) => { e.set((r() - 0.5) * 0.6, r() * 3, (r() - 0.5) * 0.6); q.setFromEuler(e); const s = 0.7 + r() * 0.8; m.compose(p, q, new THREE.Vector3(s, s, s)); im.setMatrixAt(i, m); });
+      scene.add(im);
+    }
+  }
+}
+// ---------- natural stone and branches ----------
+function hash3(x, y, z) { const h = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return h - Math.floor(h); }
+function vnoise(x, y, z) {
+  const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), xf = x - xi, yf = y - yi, zf = z - zi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf), w = zf * zf * (3 - 2 * zf);
+  const L = (a, b, t) => a + (b - a) * t, c = (i, j, k) => hash3(xi + i, yi + j, zi + k);
+  return L(L(L(c(0, 0, 0), c(1, 0, 0), u), L(c(0, 1, 0), c(1, 1, 0), u), v), L(L(c(0, 0, 1), c(1, 0, 1), u), L(c(0, 1, 1), c(1, 1, 1), u), v), w);
+}
+const fbm3 = (x, y, z, o = 4) => { let s = 0, a = 0.5, f = 1; for (let i = 0; i < o; i++) { s += a * vnoise(x * f, y * f, z * f); a *= 0.5; f *= 2.1; } return s; };
+const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, flatShading: true,
+  bumpMap: (() => { const t = new THREE.CanvasTexture(makeTextureCanvases("stone", "#808080", 0.9, 512).bump); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 2); return t; })(), bumpScale: 3 });
+// A split basalt boulder: lumpy sides, chipped edges, a rough but walkable top. Returns the top height.
+function rock(w, h, d, seed, x, z, rotY = 0, y0 = 0, pal = null, amt = 1) {
+  const geo = new THREE.BoxGeometry(w, h, d, 14, 10, 12);
+  const pos = geo.attributes.position, col = [];
+  const dark = new THREE.Color(pal ? pal.dark : "#33302c"), weather = new THREE.Color(pal ? pal.weather : "#8c8273"), rust = new THREE.Color(pal ? pal.rust : "#5a4636"), c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    let px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
+    const nx = px / (w / 2), ny = py / (h / 2), nz = pz / (d / 2);
+    const top = ny > 0.98, bottom = ny < -0.98;
+    const big = fbm3(px * 2.2 + seed, py * 2.2, pz * 2.2 - seed, 3) - 0.5;        // lumpy silhouette
+    const fine = fbm3(px * 14 + seed, py * 14, pz * 14, 3) - 0.5;                 // rough split surface
+    const edge = Math.max(0, Math.max(Math.abs(nx), Math.abs(nz)) + Math.abs(ny) * (top ? 1 : 0.6) - 1.55);   // near an edge
+    const amp = top ? 0.25 : bottom ? 0 : 1;
+    const k = 1 + amt * (amp * (big * 0.3 + fine * 0.09) - edge * (0.3 + fine));       // chipped corners
+    px *= k; pz *= k;
+    if (top) py += amt * ((big * 0.06 + fine * 0.015) * h - edge * 0.08);
+    if (!bottom) { px += amt * (fbm3(py * 3 + seed, 0, 0) - 0.5) * 0.06 * w; }       // a little lean / irregularity
+    pos.setXYZ(i, px, py, pz);
+    const t = fbm3(px * 5 + seed, py * 5, pz * 5, 3);
+    c.copy(dark).lerp(weather, Math.min(1, Math.max(0, t - 0.4) * 2.4 + (top ? 0.2 : 0))).lerp(rust, Math.max(0, 0.42 - t) * 1.2);
+    col.push(c.r, c.g, c.b);
+  }
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, rockMat);
+  m.position.set(x, y0 + h / 2, z); m.rotation.y = rotY; m.castShadow = m.receiveShadow = true; scene.add(m);
+  return h * 1.0;
+}
+const slabMat = (() => { const m = texMat("stone", "#55504a", 0.85, [2.5, 2.5]).clone(); m.bumpScale = 3; return m; })();
+// an oval slab of split basalt: flat, slightly uneven top, rough chipped rim
+function stoneSlab(rx, rz, t, x, y, z, seed) {
+  const geo = new THREE.CylinderGeometry(1, 1, t, 96, 3);
+  const pos = geo.attributes.position, col = [];
+  const dark = new THREE.Color("#33302c"), weather = new THREE.Color("#8c8273"), rust = new THREE.Color("#5a4636"), c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    let px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
+    const ang = Math.atan2(pz, px), rad = Math.hypot(px, pz);
+    const rim = 1 + (fbm3(Math.cos(ang) * 3 + seed, Math.sin(ang) * 3, py * 8, 3) - 0.5) * 0.12 * (rad > 0.99 ? 1 : 0);
+    px *= rx * rim; pz *= rz * rim;
+    if (rad > 0.99) py += (fbm3(ang * 4, py * 30, seed, 2) - 0.5) * t * 0.5;
+    pos.setXYZ(i, px, py, pz);
+    const tt = fbm3(px * 5 + seed, py * 5, pz * 5, 3);
+    c.copy(dark).lerp(weather, Math.min(1, Math.max(0, tt - 0.4) * 2.4 + (py > 0 ? 0.15 : 0))).lerp(rust, Math.max(0, 0.42 - tt) * 1.2);
+    col.push(c.r, c.g, c.b);
+  }
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, slabMat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; scene.add(m);
+}
+// tall branches (leaves, optional blossom) standing in a clear glass cylinder with water
+const leafGeo = (() => {
+  const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.quadraticCurveTo(0.03, 0.022, 0.07, 0); sh.quadraticCurveTo(0.03, -0.022, 0, 0);
+  return new THREE.ShapeGeometry(sh, 6);
+})();
+function branchVase(x, z, vh, vr, height, { leaf, bloom, density = 1, stems = 4, small = 1 }, y0 = 0) {
+  const g = new THREE.Group(); g.position.set(x, y0, z); scene.add(g);
+  if (vh > 0) {
+  cyl(vr, vr * 0.96, vh, new THREE.MeshPhysicalMaterial({ color: "#ffffff", roughness: 0.03, transparent: true, opacity: 0.18, metalness: 0, clearcoat: 1 }), 0, vh / 2, 0, g, 40, true).castShadow = false;
+  cyl(vr * 0.95, vr * 0.92, vh * 0.62, new THREE.MeshStandardMaterial({ color: "#b9d0d4", transparent: true, opacity: 0.22, roughness: 0.05 }), 0, vh * 0.31, 0, g, 40).castShadow = false;
+  }
+  const bark = new THREE.MeshStandardMaterial({ color: "#3a2c24", roughness: 0.9 });
+  const r = (() => { let s = Math.floor(x * 1000 + z * 77) & 0xffff || 5; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
+  const leaves = [], buds = [];
+  const grow = (p, dir, len, rad, depth) => {
+    const pts = [p.clone()]; let q = p.clone(); const dv = dir.clone();
+    for (let i = 0; i < 5; i++) { dv.x += (r() - 0.5) * 0.3; dv.z += (r() - 0.5) * 0.3; dv.y += 0.05; dv.normalize(); q = q.clone().addScaledVector(dv, len / 5); pts.push(q); }
+    const curve = new THREE.CatmullRomCurve3(pts);
+    const t = new THREE.Mesh(new THREE.TubeGeometry(curve, 14, rad, 5, false), bark); t.castShadow = true; g.add(t);
+    const nl = Math.round((depth === 0 ? 26 : 8) * density);
+    for (let i = 0; i < nl; i++) leaves.push([curve.getPoint(0.25 + 0.75 * r()), curve.getTangent(0.5)]);
+    if (bloom) for (let i = 0; i < (depth === 0 ? 7 : 3); i++) buds.push(curve.getPoint(0.4 + 0.6 * r()));
+    if (depth > 0) for (let k = 0; k < 3; k++) {
+      const at = curve.getPoint(0.35 + r() * 0.55), nd = dv.clone().add(new THREE.Vector3((r() - 0.5) * 1.8, 0.2, (r() - 0.5) * 1.8)).normalize();
+      grow(at, nd, len * (0.4 + r() * 0.25), rad * 0.62, depth - 1);
+    }
+  };
+  for (let k = 0; k < stems; k++) {
+    const lean = new THREE.Vector3((r() - 0.5) * 0.45, 1, (r() - 0.5) * 0.45).normalize();
+    grow(new THREE.Vector3((r() - 0.5) * vr, 0.02, (r() - 0.5) * vr), lean, height * (0.65 + r() * 0.35), 0.011, 2);
+  }
+  const lm = new THREE.InstancedMesh(leafGeo, new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.75 }), leaves.length);
+  const m = new THREE.Matrix4(), qq = new THREE.Quaternion(), e = new THREE.Euler(), base = new THREE.Color(leaf), c = new THREE.Color();
+  leaves.forEach(([p, tan], i) => {
+    e.set(r() * Math.PI * 2, r() * Math.PI * 2, r() * Math.PI * 2); qq.setFromEuler(e);
+    const sc = (1.1 + r() * 1.0) * small;
+    m.compose(p, qq, new THREE.Vector3(sc, sc, sc)); lm.setMatrixAt(i, m);
+    c.copy(base).multiplyScalar(0.8 + r() * 0.45); lm.setColorAt(i, c);
+  });
+  lm.castShadow = true; g.add(lm);
+  if (bloom) {
+    const bm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.011, 1), new THREE.MeshStandardMaterial({ color: bloom, roughness: 0.6, emissive: bloom, emissiveIntensity: 0.05 }), buds.length);
+    buds.forEach((p, i) => { const sc = 0.7 + r() * 0.9; m.makeScale(sc, sc * 0.8, sc).setPosition(p.x + (r() - 0.5) * 0.03, p.y, p.z + (r() - 0.5) * 0.03); bm.setMatrixAt(i, m); });
+    bm.castShadow = true; g.add(bm);
+  }
+}
+
+function style2(species, vases) {
+  mount(wall(D, H, T, S.wall), "left");
+  mount(wall(W, H, T, S.wall, [{ u0: 5.3, u1: 6.4, v0: 0, v1: 2.5 }], texMat("wood", "#4a2e1e", 0.6), 0.1), "back");
+  // arched door in the back wall
+  box(1.1, 2.5, 0.02, glow("#e8efe9", 1.2), X0 + 5.85, 1.25, Z0 - 0.08);
+  const arch = new THREE.Mesh(new THREE.CircleGeometry(0.55, 32, 0, Math.PI), glow("#e8efe9", 1.2)); arch.position.set(X0 + 5.85, 2.5, Z0 + 0.004); scene.add(arch);
+  const archF = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.63, 32, 1, 0, Math.PI), texMat("wood", "#4a2e1e", 0.6)); archF.position.set(X0 + 5.85, 2.5, Z0 + 0.006); scene.add(archF);
+  for (const dx of [-0.58, 0.58]) box(0.08, 2.5, 0.12, texMat("wood", "#4a2e1e", 0.6), X0 + 5.85 + dx, 1.25, Z0 + 0.02);
+  // terracotta tile band at the top of the walls
+  const terra = new THREE.MeshStandardMaterial({ map: canvasTex(512, 128, tiles("#9b4b2e", "#6b3220", 16, 4), [3, 1]), roughness: 0.6 });
+  box(W, 0.45, 0.03, terra, 0, 3.0, Z0 + 0.015); box(0.03, 0.45, D, terra, X0 + 0.015, 3.0, Z0 + D / 2);
+  // walnut shelves with zinc buckets on the left wall
+  const walnut = texMat("wood", "#5b3b25", 0.55, [4, 1]);
+  for (const y of [0.85, 1.45, 2.05]) box(0.38, 0.045, 4.2, walnut, X0 + 0.19, y, Z0 + 2.7);
+  for (const u of [0.7, 2.1, 3.4, 4.7]) box(0.06, 2.3, 0.08, walnut, X0 + 0.03, 1.4, Z0 + u);
+  const zinc = metal("#aeb2b4", 0.35);
+  stockRows(species, [{ u0: 0.75, u1: 4.7, y: 0.875, w: 0.2, n: 8 }, { u0: 0.75, u1: 4.7, y: 1.475, w: 0.2, n: 8 }, { u0: 0.75, u1: 4.7, y: 2.075, w: 0.2, n: 8 }],
+    (g, sp) => { cyl(0.075, 0.06, 0.2, zinc, 0, 0.1, 0, g, 24, true); bunch(sp, g, 0.2, 0.07, 4); });
+  // track lights
+  const black = new THREE.MeshStandardMaterial({ color: "#151515", roughness: 0.5, metalness: 0.4 });
+  box(0.04, 0.04, 5.5, black, -1.6, H - 0.15, Z0 + 3.0); box(0.04, 0.04, 5.5, black, 1.8, H - 0.15, Z0 + 3.0);
+  const spot = (x, z, tx, ty, tz, k = 5) => {
+    cyl(0.035, 0.035, 0.14, black, x, H - 0.25, z);
+    const s = new THREE.SpotLight("#ffd9a8", k, 5, 0.5, 0.6, 2); s.position.set(x, H - 0.3, z); s.target.position.set(tx, ty, tz); s.castShadow = true; s.shadow.mapSize.set(1024, 1024); scene.add(s, s.target);
+  };
+  spot(-1.6, -2.2, X0, 1.4, -1.6); spot(-1.6, -0.6, X0, 1.4, -0.2); spot(-1.6, 1.0, X0, 1.4, 1.0);
+  spot(1.8, -0.8, 0.2, 0.8, -0.4, 6); spot(1.8, -2.4, 0.4, 1.0, Z0 + 0.4, 3);
+  scene.add(new THREE.HemisphereLight("#f3e6d2", "#463a30", 0.5));
+  const amb = new THREE.DirectionalLight("#fff0dc", 0.8); amb.position.set(2, 5, 4); amb.castShadow = true;
+  Object.assign(amb.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5 }); scene.add(amb);
+  // round walnut table with the newest arrangement; workbench at the back
+  cyl(0.5, 0.5, 0.05, walnut, 0.2, 0.75, -0.4); cyl(0.06, 0.06, 0.72, black, 0.2, 0.37, -0.4); cyl(0.3, 0.3, 0.03, black, 0.2, 0.015, -0.4);
+  const g = new THREE.Group(); g.position.set(0.2, 0.775, -0.4); scene.add(g); bouquet(species, vases, g, 1.3);
+  box(2.6, 0.9, 0.65, walnut, 0.2, 0.45, Z0 + 0.38, scene, 0.02);
+  const neon = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.012, 8, 48), glow("#ffb04a", 4)); neon.position.set(0.2, 2.4, Z0 + 0.03); scene.add(neon);
+}
+
+function style3(species, vases) {
+  mount(wall(D, H, T, S.wall), "left");
+  // two tall arched windows in the back wall
+  const holes = [{ u0: 1.2, u1: 2.6, v0: 0.9, v1: 3.0 }, { u0: 4.4, u1: 5.8, v0: 0.9, v1: 3.0 }];
+  mount(wall(W, H, T, S.wall, holes, texMat("plaster", "#8a7f72", 0.9), 0.15), "back");
+  for (const h of holes) {
+    const cx = X0 + (h.u0 + h.u1) / 2;
+    box(1.4, 2.1, 0.02, glow("#e6eef5", 1.4), cx, 1.95, Z0 - 0.12);
+    const top = new THREE.Mesh(new THREE.CircleGeometry(0.7, 32, 0, Math.PI), glow("#e6eef5", 1.4)); top.position.set(cx, 3.0, Z0 + 0.004); scene.add(top);
+    const frame = new THREE.MeshStandardMaterial({ color: "#1e1a17", roughness: 0.5 });
+    for (let i = 0; i <= 3; i++) box(0.04, 2.1, 0.05, frame, cx - 0.7 + i * 0.4667, 1.95, Z0 - 0.09);
+    for (let j = 0; j <= 4; j++) box(1.4, 0.04, 0.05, frame, cx, 0.9 + j * 0.525, Z0 - 0.09);
+  }
+  const sun = new THREE.DirectionalLight("#f4ead8", 2.2); sun.position.set(-1, 4, -7); sun.target.position.set(0, 0, 0); sun.castShadow = true;
+  Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 0.5, far: 20 }); sun.shadow.mapSize.set(2048, 2048); scene.add(sun, sun.target);
+  scene.add(new THREE.HemisphereLight("#f0dccb", "#3b2a24", 0.5));
+  // left: long low bench with crates and terracotta pots, a shelf of pots above
+  const oak = texMat("wood", "#5a3a22", 0.6, [4, 1]);
+  box(0.6, 0.45, 4.6, oak, X0 + 0.3, 0.225, Z0 + 2.7);
+  for (let i = 0; i < 7; i++) box(0.5, 0.3, 0.55, texMat("wood", "#6e4a2c", 0.7), X0 + 0.3, 0.2, Z0 + 0.75 + i * 0.66);
+  box(0.35, 0.04, 4.6, oak, X0 + 0.175, 1.45, Z0 + 2.7);
+  const terracotta = texMat("speckle", "#9a5a3c", 0.8);
+  stockRows(species, [{ u0: 0.5, u1: 4.9, y: 0.45, w: 0.3, n: 12 }, { u0: 0.5, u1: 4.9, y: 1.47, w: 0.17, n: 12 }],
+    (g, sp, i) => { cyl(0.085, 0.065, 0.24, terracotta, 0, 0.12, 0, g, 24, true); bunch(sp, g, 0.24, 0.08, 4); });
+  // enamel pendants over the centre
+  const enamel = new THREE.MeshStandardMaterial({ color: "#f2efe8", roughness: 0.35, side: THREE.DoubleSide });
+  for (const z of [-1.8, -0.6, 0.6]) {
+    cyl(0.005, 0.005, 1.2, metal("#2a2a2a"), 0.2, H - 0.6, z);
+    const shade = cyl(0.06, 0.26, 0.16, enamel, 0.2, H - 1.25, z, scene, 32, true);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.05, 16, 12), glow("#fff1d6", 3)); bulb.position.set(0.2, H - 1.3, z); scene.add(bulb);
+    const l = new THREE.PointLight("#ffdcae", 2.5, 4, 2); l.position.set(0.2, H - 1.36, z); l.castShadow = true; scene.add(l);
+  }
+  // rustic table with the newest arrangement; drawer cabinet as workbench
+  box(1.2, 0.06, 0.75, oak, 0.2, 0.78, -0.6, scene, 0.01);
+  for (const [dx, dz] of [[-0.55, -0.32], [0.55, -0.32], [-0.55, 0.32], [0.55, 0.32]]) box(0.06, 0.75, 0.06, oak, 0.2 + dx, 0.375, -0.6 + dz);
+  const g = new THREE.Group(); g.position.set(0.2, 0.81, -0.6); scene.add(g); bouquet(species, vases, g, 1.3);
+  box(2.4, 0.95, 0.6, oak, 2.0, 0.475, Z0 + 0.35);
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) box(0.5, 0.36, 0.02, texMat("wood", "#6e4a2c", 0.6), 1.1 + i * 0.6, 0.27 + j * 0.42, Z0 + 0.66);
+}
+
+function style4(species, vases) {
+  mount(wall(D, H, T, S.wall), "left");
+  mount(wall(W, H, T, S.wall), "back");
+  // light ceiling: big glowing panels
+  for (let i = 0; i < 2; i++) for (let j = 0; j < 4; j++) box(1.6, 0.02, 1.4, glow("#f6f7f5", 1.3), -0.9 + i * 1.8, H - 0.01, Z0 + 1 + j * 1.55);
+  scene.add(new THREE.HemisphereLight("#f4f5f6", "#7a7a78", 1.1));
+  const top = new THREE.DirectionalLight("#ffffff", 1.4); top.position.set(0.5, 8, 1); top.castShadow = true;
+  Object.assign(top.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 1, far: 15 }); top.shadow.mapSize.set(2048, 2048); scene.add(top);
+  // glass-door coolers on the left wall: steel frame, three shelves of steel buckets, cool light inside
+  const steel = metal("#b9bcbe", 0.3);
+  const cx = X0 + 0.4;
+  box(0.02, 2.4, 4.2, new THREE.MeshStandardMaterial({ color: "#dfe8ee", emissive: "#e6f0ff", emissiveIntensity: 0.25, roughness: 0.5 }), X0 + 0.03, 1.3, Z0 + 2.7);
+  for (const y of [0.1, 2.5]) box(0.8, 0.2, 4.4, steel, cx, y, Z0 + 2.7);
+  for (const z of [0.5, 4.9]) box(0.8, 2.6, 0.04, steel, cx, 1.3, Z0 + z);
+  for (const y of [0.5, 1.15, 1.8]) box(0.7, 0.02, 4.2, steel, cx, y, Z0 + 2.7);
+  for (let i = 0; i <= 4; i++) box(0.05, 2.5, 0.05, steel, X0 + 0.81, 1.3, Z0 + 0.6 + i * 1.05);
+  box(0.01, 2.4, 4.2, glass, X0 + 0.8, 1.3, Z0 + 2.7);
+  for (let i = 0; i < 4; i++) { const l = new THREE.PointLight("#eaf3ff", 0.9, 1.8, 2); l.position.set(cx, 2.35, Z0 + 1.1 + i * 1.05); scene.add(l); }
+  stockRows(species, [{ u0: 0.7, u1: 4.7, y: 0.51, w: 0.38, n: 8 }, { u0: 0.7, u1: 4.7, y: 1.16, w: 0.38, n: 8 }, { u0: 0.7, u1: 4.7, y: 1.81, w: 0.38, n: 8 }],
+    (g, sp) => { cyl(0.065, 0.055, 0.2, steel, 0, 0.1, 0, g, 24, true); bunch(sp, g, 0.2, 0.06, 5); });
+  // stainless island with stools; the newest arrangement sits on it
+  box(1.0, 0.92, 3.0, steel, 0.4, 0.46, -0.7, scene, 0.01);
+  for (let i = 0; i < 4; i++) {
+    const z = -1.9 + i * 0.8;
+    cyl(0.18, 0.18, 0.04, steel, 1.25, 0.66, z);
+    for (const [dx, dz] of [[-0.12, -0.12], [0.12, -0.12], [-0.12, 0.12], [0.12, 0.12]]) box(0.02, 0.64, 0.02, steel, 1.25 + dx, 0.32, z + dz);
+  }
+  const g = new THREE.Group(); g.position.set(0.4, 0.92, -0.9); scene.add(g); bouquet(species, vases, g, 1.3);
+  const g2 = new THREE.Group(); g2.position.set(0.4, 0.92, 0.2); scene.add(g2); bouquet(species, vases, g2, 0.9);
+  box(2.4, 2.4, 0.06, metal("#9a9ea1", 0.35), 1.6, 1.2, Z0 + 0.04);   // steel door at the back
+}
+
+build().catch((e) => { document.getElementById("msg").textContent = "error: " + e.message; console.error(e); });
+function loop() { controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop); }
+loop();
+</script></body></html>

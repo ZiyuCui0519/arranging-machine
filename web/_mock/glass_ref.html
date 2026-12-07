@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Glass vase · reference lighting</title>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
+<style>html,body{margin:0;background:#0a0a0c}#out{display:block;margin:0 auto;max-width:100%}</style></head>
+<body><canvas id="out"></canvas>
+<script type="module">
+import * as THREE from 'three';
+const W = 1200, H = 900;
+const ren = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, canvas: document.getElementById('out') });
+ren.setPixelRatio(1); ren.setSize(W, H, false); ren.toneMapping = THREE.ACESFilmicToneMapping; ren.toneMappingExposure = 1.0;
+ren.shadowMap.enabled = true; ren.shadowMap.type = THREE.VSMShadowMap; ren.setClearColor('#0a0a0c');
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#0a0a0c');
+// neutral white studio environment: big soft overhead box + two side strips (no warm tint)
+{ const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const g = c.getContext('2d'); g.fillStyle = '#121214'; g.fillRect(0, 0, 1024, 512);
+  const blob = (x, y, rx, ry, col, a) => { const R = Math.max(rx, ry), gr = g.createRadialGradient(x, y, 0, x, y, R); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.save(); g.globalAlpha = a; g.translate(x, y); g.scale(rx / R, ry / R); g.translate(-x, -y); g.fillStyle = gr; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill(); g.restore(); };
+  blob(512, 40, 700, 140, '#ffffff', 1); for (let i = 0; i < 6; i++) blob(85 + i * 171, 250, 30, 160, '#f4f6f8', .85);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.mapping = THREE.EquirectangularReflectionMapping;
+  scene.environment = new THREE.PMREMGenerator(ren).fromEquirectangular(t).texture; }
+scene.add(new THREE.HemisphereLight('#f6f6f8', '#3a3d44', 1.1));
+const key = new THREE.DirectionalLight('#fffaf6', 1.6);          // soft key from front-left above: left face lit, right face in shade
+key.position.set(-25, 160, 95); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.radius = 14; key.shadow.blurSamples = 25;
+Object.assign(key.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 400 }); key.shadow.bias = -.0006; scene.add(key);
+const fill = new THREE.DirectionalLight('#dfe6f0', .2); fill.position.set(80, 30, -20); scene.add(fill);
+// plinth: white cube
+const pl = new THREE.Mesh(new THREE.BoxGeometry(40, 40, 40), new THREE.MeshStandardMaterial({ color: '#f1ece8', roughness: .95 }));
+pl.position.y = -20; pl.receiveShadow = true; scene.add(pl);
+// vase: round belly, narrow neck, wide flared mouth (no handles)
+const prof = new THREE.SplineCurve([[4.3, 0], [5.7, 1.4], [6.5, 4.8], [6.1, 8.6], [4.8, 12], [4.6, 14], [5.6, 16.6], [6.7, 18]].map(([r, y]) => new THREE.Vector2(r, y))).getSpacedPoints(90);
+const t = .32, baseT = 1, top = prof[prof.length - 1], VH = top.y;
+const pts = [new THREE.Vector2(.01, 0), ...prof];
+for (let i = 1; i <= 6; i++) { const a = Math.PI * i / 6; pts.push(new THREE.Vector2(top.x - t / 2 + Math.cos(a) * t / 2, VH + Math.sin(a) * t * .5)); }
+for (let i = prof.length - 1; i >= 0; i--) { const p = prof[i]; if (p.y < baseT) break; pts.push(new THREE.Vector2(Math.max(.2, p.x - t), p.y)); }
+pts.push(new THREE.Vector2(.01, baseT));
+const geo = new THREE.LatheGeometry(pts, 160);
+const glass = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: .22, transmission: 1, thickness: .7, ior: 1.5, metalness: 0,
+  attenuationColor: new THREE.Color('#eef2f4'), attenuationDistance: 18, clearcoat: 1, clearcoatRoughness: .08, envMapIntensity: 1.6 });
+const vase = new THREE.Mesh(geo, glass); vase.castShadow = true; scene.add(vase);
+const rim = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  uniforms: { col: { value: new THREE.Color('#f2f5f8') } },
+  vertexShader: 'varying vec3 n; varying vec3 v; void main(){ vec4 mv = modelViewMatrix*vec4(position,1.); n = normalize(normalMatrix*normal); v = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }',
+  fragmentShader: 'uniform vec3 col; varying vec3 n; varying vec3 v; void main(){ float f = pow(1.-abs(dot(normalize(n),normalize(v))), 2.); gl_FragColor = vec4(col*(f*.7 + .06), 1.); }' });
+scene.add(new THREE.Mesh(geo, rim));
+// soft contact shadow ring under the base (milky pool of light like the reference)
+const cam = new THREE.PerspectiveCamera(30, W / H, 1, 2000);
+cam.position.set(46, 60, 66); cam.lookAt(0, 1, 0);
+ren.render(scene, cam); window.done = 1;
+</script></body></html>
